@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.76 (PAYMENTS TAB, Purchase Target now 2 clean tables, each with Export CSV and customer-name click -> ledger: TABLE 1 Existing ageing (Rs 20L target): Customer Name, Payment Term (days), Delayed Payment (unpaid overdue from before the 1st); TABLE 2 New business (Rs 50L target): Customer Name, Payment Term (days), Overdue Payment this month + Overdue Date (invoice due date). Payment Term is taken only from the sheets (invoice Terms in the ledger, else the Terms sheet) - never guessed; blank shows a dash. Nothing else changed)
 # Cosa Nostraa — V25.75 (PAYMENTS TAB: new last table "Purchase Target" (tag Purchase only) - monthly collection target split into Existing ageing (invoices overdue before the 1st of the month, ageing-wise buckets) and New business (invoices falling due this month + this month's new bills); editable targets (default 20L + 50L = 70L), Pool / Collected / Pending / Target Left / %, customer-wise follow-up list, Export CSV. Collected = Receipt vouchers of this month applied oldest invoice first. Nothing else changed)
 # Cosa Nostraa — V25.74 (PAYMENTS TAB, Payment Age exports (top Export CSV + every bucket Export) now follow the Delayed Payments table rule: delayed days count only AFTER billing (invoice) date + payment term (invoice Terms, else customer term, else 30 days); each unpaid invoice past that date is a row (Delayed Days, Overdue Amount, Payment Term), so export totals match the Delayed Payments table. Payment Age table itself unchanged. Nothing else changed)
 # Cosa Nostraa — V25.73 (PAYMENTS TAB, Payment Age exports (top Export CSV + every bucket Export): new "Payment Term (days)" column next to Customer Name - term of that delayed payment (invoice Terms, else customer term, else 30 days). Nothing else changed)
@@ -9287,19 +9288,33 @@ select.lg-in option{background:#fff;color:#1a1610}
   </div>
   <div id="payPurchaseTgtWrap" style="margin-bottom:18px">
     <div class="insights-head" style="margin-bottom:6px">
-      <div class="insights-title" style="font-size:1rem" id="payPurchaseTgtTitle">Purchase Target</div>
+      <div class="insights-title" style="font-size:1rem" id="payPurchaseTgtTitle">Purchase Target 1 — Existing Ageing</div>
       <button class="go-btn" style="width:auto;padding:6px 12px;font-size:.65rem;letter-spacing:1px;background:#2f6f3e" onclick="exportPayPurchaseTarget()">Export CSV</button>
     </div>
-    <div style="color:var(--cn-mid);font-size:.68rem;margin-bottom:6px">Tag = Purchase only. Existing ageing = invoices overdue before the 1st of this month (ageing as on the 1st). New business = invoices falling due this month + this month's new bills. Pool = total money that can be collected in that part; Collected = Receipt vouchers of this month applied to the oldest invoice first. Targets can be edited.</div>
-    <div class="filter-box" style="margin:6px 0 10px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
-      <div class="fc"><label class="fl">Existing ageing target (₹)</label>
+    <div style="color:var(--cn-mid);font-size:.68rem;margin-bottom:6px">Tag = Purchase. Delayed Payment = unpaid amount of invoices that were already overdue before the 1st of this month. Payment Term comes from the sheet (blank = not in sheet). Click a customer to open the ledger.</div>
+    <div class="filter-box" style="margin:6px 0 8px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+      <div class="fc"><label class="fl">Target (₹)</label>
         <input class="fi" id="payPurT1" value="2000000" oninput="renderPayPurchaseTarget_d()" style="min-width:140px"></div>
-      <div class="fc"><label class="fl">New business target (₹)</label>
-        <input class="fi" id="payPurT2" value="5000000" oninput="renderPayPurchaseTarget_d()" style="min-width:140px"></div>
       <div class="fc"><label class="fl">Search Customer</label>
         <input class="fi" id="payPurSearch" placeholder="Customer name…" oninput="renderPayPurchaseTarget_d()" style="min-width:200px"></div>
     </div>
-    <div id="payPurchaseTgtTable" class="ro-table-wrap" style="padding:0;overflow:auto;max-height:70vh"></div>
+    <div id="payPurchaseTgtSummary" style="font-size:.8rem;font-weight:700;margin-bottom:8px"></div>
+    <div id="payPurchaseTgtTable" class="ro-table-wrap" style="padding:0;overflow:auto;max-height:55vh"></div>
+  </div>
+  <div id="payPurchaseTgt2Wrap" style="margin-bottom:18px">
+    <div class="insights-head" style="margin-bottom:6px">
+      <div class="insights-title" style="font-size:1rem" id="payPurchaseTgt2Title">Purchase Target 2 — New Business</div>
+      <button class="go-btn" style="width:auto;padding:6px 12px;font-size:.65rem;letter-spacing:1px;background:#2f6f3e" onclick="exportPayPurchaseTarget2()">Export CSV</button>
+    </div>
+    <div style="color:var(--cn-mid);font-size:.68rem;margin-bottom:6px">Tag = Purchase. Unpaid invoices whose due date falls in this month. Overdue Date = the invoice due date. Payment Term comes from the sheet (blank = not in sheet). Click a customer to open the ledger.</div>
+    <div class="filter-box" style="margin:6px 0 8px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+      <div class="fc"><label class="fl">Target (₹)</label>
+        <input class="fi" id="payPurT2" value="5000000" oninput="renderPayPurchaseTarget_d()" style="min-width:140px"></div>
+      <div class="fc"><label class="fl">Search Customer</label>
+        <input class="fi" id="payPurSearch2" placeholder="Customer name…" oninput="renderPayPurchaseTarget_d()" style="min-width:200px"></div>
+    </div>
+    <div id="payPurchaseTgt2Summary" style="font-size:.8rem;font-weight:700;margin-bottom:8px"></div>
+    <div id="payPurchaseTgt2Table" class="ro-table-wrap" style="padding:0;overflow:auto;max-height:55vh"></div>
   </div>
   <div id="payLedgerWrap" style="display:none;margin-top:10px">
     <div class="insights-head" style="margin-bottom:8px">
@@ -23885,65 +23900,71 @@ function exportPayDelayed(){
 }
 const renderPayDelayed_d = _debounce(() => renderPayDelayed(), 200);
 window.sortPayDel = sortPayDel; window.renderPayDelayed = renderPayDelayed; window.exportPayDelayed = exportPayDelayed; window.renderPayDelayed_d = renderPayDelayed_d;
-/* V25.75: PURCHASE TARGET table (last table of the Payments tab, tag Purchase only). */
-const _PUR_AG = ['0-30 Days', '31-60 Days', '61-90 Days', '91-180 Days', '>180 Days'];
-let _purTgtRestored = false, _purTgtExport = null;
+/* V25.76: PURCHASE TARGET - 2 tables (tag Purchase only): 1) Existing ageing (delayed payment from before the 1st), 2) New business (unpaid invoices falling due this month + overdue date). */
+let _purTgtRestored = false, _purT1Exp = null, _purT2Exp = null;
 function _purNum(id, def){ const el = document.getElementById(id); const v = el ? Number(String(el.value).replace(/[^0-9.]/g, '')) : NaN; return isFinite(v) && v > 0 ? v : def; }
 function _purPct(a, b){ return b > 0 ? (a / b * 100).toFixed(1) + '%' : '–'; }
-function _purCalc(){
-  const d = _payData; if (!d) return null;
-  const q = (document.getElementById('payPurSearch')?.value || '').trim().toLowerCase();
-  const sum = o => Object.keys(o || {}).reduce((a, k) => a + (Number(o[k]) || 0), 0);
-  const rows = (d.purchase_target || []).filter(r => !q || String(r.customer || '').toLowerCase().includes(q)).map(r => {
-    const open = sum(r.open_bk), coll = sum(r.coll_bk), np = Number(r.new_pool) || 0, nc = Number(r.new_coll) || 0;
-    return {customer: r.customer || '', term: Number(r.term) || 0, open: open, coll: coll, pend: open - coll, np: np, nc: nc, npend: np - nc, tot: coll + nc, ob: r.open_bk || {}, cb: r.coll_bk || {}};
-  });
-  rows.sort((a, b) => (b.pend + b.npend) - (a.pend + a.npend));
-  const T = {open: 0, coll: 0, np: 0, nc: 0}; const bk = {};
-  _PUR_AG.forEach(k => bk[k] = {open: 0, coll: 0});
-  rows.forEach(r => { T.open += r.open; T.coll += r.coll; T.np += r.np; T.nc += r.nc; _PUR_AG.forEach(k => { bk[k].open += Number(r.ob[k]) || 0; bk[k].coll += Number(r.cb[k]) || 0; }); });
-  return {rows: rows, T: T, bk: bk};
-}
+function _purDate(iso){ const m = String(iso || '').split('-'); if (m.length !== 3) return String(iso || ''); const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return m[2] + '-' + (mn[Number(m[1]) - 1] || m[1]) + '-' + m[0].slice(2); }
+function _purTermTxt(t){ t = Number(t) || 0; return t > 0 ? t + ' day' + (t === 1 ? '' : 's') : '–'; }
 function renderPayPurchaseTarget(){
-  const d = _payData, host = document.getElementById('payPurchaseTgtTable'); if (!d || !host) return;
-  const ttl = document.getElementById('payPurchaseTgtTitle'); if (ttl) ttl.textContent = 'Purchase Target — ' + (d.purchase_target_month || '');
+  const d = _payData, h1 = document.getElementById('payPurchaseTgtTable'), h2 = document.getElementById('payPurchaseTgt2Table'); if (!d || !h1 || !h2) return;
+  const mon = d.purchase_target_month || '';
+  const t1el = document.getElementById('payPurchaseTgtTitle'); if (t1el) t1el.textContent = 'Purchase Target 1 — Existing Ageing (' + mon + ')';
+  const t2el = document.getElementById('payPurchaseTgt2Title'); if (t2el) t2el.textContent = 'Purchase Target 2 — New Business (' + mon + ')';
   if (!_purTgtRestored) { _purTgtRestored = true; try { const sv = JSON.parse(localStorage.getItem('payPurTgt') || 'null'); if (sv) { if (sv.a) document.getElementById('payPurT1').value = sv.a; if (sv.b) document.getElementById('payPurT2').value = sv.b; } } catch (e) {} }
-  if (!('purchase_target' in d)) { host.innerHTML = '<div class="home-empty" style="padding:24px">Click Refresh (top) to load the Purchase Target.</div>'; return; }
+  const all = d.purchase_target || [];
+  if (!('purchase_target' in d) || (all.length && !all.some(r => 'due_list' in r))) { const m = '<div class="home-empty" style="padding:24px">Click Refresh (top) to load the Purchase Target.</div>'; h1.innerHTML = m; h2.innerHTML = m; return; }
   const t1 = _purNum('payPurT1', 2000000), t2 = _purNum('payPurT2', 5000000);
   try { localStorage.setItem('payPurTgt', JSON.stringify({a: document.getElementById('payPurT1').value, b: document.getElementById('payPurT2').value})); } catch (e) {}
-  const c = _purCalc(); const T = c.T;
-  const left = (t, col) => Math.max(0, t - col);
-  const sumRows = [
-    ['Existing ageing (overdue before 1st)', t1, T.open, T.coll, T.open - T.coll, left(t1, T.coll), _purPct(T.coll, t1)],
-    ['New business (due this month + new bills)', t2, T.np, T.nc, T.np - T.nc, left(t2, T.nc), _purPct(T.nc, t2)],
-    ['Total Purchase', t1 + t2, T.open + T.np, T.coll + T.nc, (T.open - T.coll) + (T.np - T.nc), left(t1 + t2, T.coll + T.nc), _purPct(T.coll + T.nc, t1 + t2)]
-  ];
-  const bkRows = _PUR_AG.map(k => ['Ageing ' + k, null, c.bk[k].open, c.bk[k].coll, c.bk[k].open - c.bk[k].coll, null, _purPct(c.bk[k].coll, c.bk[k].open)]);
+  const sum = o => Object.keys(o || {}).reduce((a, k) => a + (Number(o[k]) || 0), 0);
   const td = (v, st) => '<td style="text-align:right;' + (st || '') + '">' + v + '</td>';
-  const line = (r, kind) => '<tr' + (kind === 'tot' ? ' style="font-weight:800;background:var(--cn-ivory)"' : '') + '><td style="' + (kind === 'bk' ? 'padding-left:24px;color:var(--cn-mid)' : 'font-weight:700') + '">' + escHtml(r[0]) + '</td>'
-    + td(r[1] == null ? '–' : fmt(r[1])) + td(fmt(r[2])) + td(fmt(r[3]), 'color:#1f7a3a;font-weight:700') + td(fmt(r[4]), 'color:#c0392b') + td(r[5] == null ? '–' : fmt(r[5])) + td(r[6]) + '</tr>';
-  const sumHtml = '<table class="ro" style="width:100%;min-width:720px"><thead><tr><th>Particulars</th><th style="text-align:right">Target</th><th style="text-align:right">Pool (Collectable)</th><th style="text-align:right">Collected</th><th style="text-align:right">Pending (Pool)</th><th style="text-align:right">Target Left</th><th style="text-align:right">% of Target</th></tr></thead><tbody>'
-    + line(sumRows[0]) + bkRows.map(r => line(r, 'bk')).join('') + line(sumRows[1]) + line(sumRows[2], 'tot') + '</tbody></table>';
-  const body = c.rows.map(r => '<tr class="pay-row" style="cursor:pointer" data-customer="' + escHtml(r.customer) + '"><td style="font-weight:700;color:#1a5fb4;text-decoration:underline">' + escHtml(r.customer) + '</td>'
-    + '<td style="text-align:center">' + r.term + ' day' + (r.term === 1 ? '' : 's') + '</td>' + td(fmt(r.open)) + td(fmt(r.coll), 'color:#1f7a3a') + td(fmt(r.pend), 'color:#c0392b;font-weight:700')
-    + td(fmt(r.np)) + td(fmt(r.nc), 'color:#1f7a3a') + td(fmt(r.npend), 'color:#c0392b;font-weight:700') + td(fmt(r.tot), 'font-weight:800') + '</tr>').join('');
-  const custHtml = '<div style="margin:16px 0 6px;font-weight:800;font-size:.8rem">Customer-wise follow-up (' + c.rows.length + ' customers)</div><table class="ro" style="width:100%;min-width:900px"><thead><tr><th>Customer Name</th><th style="text-align:center">Payment Term</th><th style="text-align:right">Existing: Opening Overdue</th><th style="text-align:right">Existing: Collected</th><th style="text-align:right">Existing: Pending</th><th style="text-align:right">New: Pool</th><th style="text-align:right">New: Collected</th><th style="text-align:right">New: Pending</th><th style="text-align:right">Total Collected</th></tr></thead><tbody>'
-    + (body || '<tr><td colspan="9" style="text-align:center;padding:20px;color:#999">No Purchase customers</td></tr>') + '</tbody><tfoot><tr style="font-weight:800;background:var(--cn-ivory)"><td>Total</td><td></td>'
-    + td(fmt(T.open)) + td(fmt(T.coll)) + td(fmt(T.open - T.coll)) + td(fmt(T.np)) + td(fmt(T.nc)) + td(fmt(T.np - T.nc)) + td(fmt(T.coll + T.nc)) + '</tr></tfoot></table>';
-  host.innerHTML = sumHtml + custHtml;
-  _purTgtExport = {sumRows: sumRows, bkRows: bkRows, rows: c.rows};
+  const chip = (label, val, color) => '<span style="margin-right:18px">' + label + ': <span style="color:' + (color || 'inherit') + '">' + val + '</span></span>';
+  // ---- overall numbers (all Purchase customers, not search-filtered)
+  let open = 0, coll = 0, nc = 0, dueAll = 0;
+  all.forEach(r => { open += sum(r.open_bk); coll += sum(r.coll_bk); nc += Number(r.new_coll) || 0; (r.due_list || []).forEach(x => dueAll += Number(x[1]) || 0); });
+  const pend1 = open - coll;
+  document.getElementById('payPurchaseTgtSummary').innerHTML = chip('Target', fmt(t1)) + chip('Collected', fmt(coll) + ' (' + _purPct(coll, t1) + ')', '#1f7a3a') + chip('Target Left', fmt(Math.max(0, t1 - coll))) + chip('Delayed Payment (pending)', fmt(pend1), '#c0392b');
+  document.getElementById('payPurchaseTgt2Summary').innerHTML = chip('Target', fmt(t2)) + chip('Collected', fmt(nc) + ' (' + _purPct(nc, t2) + ')', '#1f7a3a') + chip('Target Left', fmt(Math.max(0, t2 - nc))) + chip('Overdue this month (pending)', fmt(dueAll), '#c0392b');
+  // ---- TABLE 1
+  const q1 = (document.getElementById('payPurSearch')?.value || '').trim().toLowerCase();
+  const rows1 = all.map(r => ({customer: r.customer || '', term: Number(r.term) || 0, amt: sum(r.open_bk) - sum(r.coll_bk)}))
+    .filter(r => r.amt > 0.5 && (!q1 || r.customer.toLowerCase().includes(q1))).sort((a, b) => b.amt - a.amt);
+  const tot1 = rows1.reduce((a, r) => a + r.amt, 0);
+  const b1 = rows1.map(r => '<tr class="pay-row" style="cursor:pointer" data-customer="' + escHtml(r.customer) + '"><td style="font-weight:700;color:#1a5fb4;text-decoration:underline">' + escHtml(r.customer) + '</td>'
+    + '<td style="text-align:center">' + _purTermTxt(r.term) + '</td>' + td(fmt(r.amt), 'color:#c0392b;font-weight:800') + '</tr>').join('');
+  h1.innerHTML = '<table class="ro" style="width:100%;min-width:520px"><thead><tr><th>Customer Name</th><th style="text-align:center">Payment Term</th><th style="text-align:right">Delayed Payment</th></tr></thead><tbody>'
+    + (b1 || '<tr><td colspan="3" style="text-align:center;padding:20px;color:#999">No delayed payments</td></tr>')
+    + '</tbody><tfoot><tr style="font-weight:800;background:var(--cn-ivory);position:sticky;bottom:0;z-index:5;box-shadow:0 -1px 0 #ccc"><td>Total (' + rows1.length + ' customers)</td><td></td>' + td(fmt(tot1)) + '</tr></tfoot></table>';
+  _purT1Exp = rows1;
+  // ---- TABLE 2
+  const q2 = (document.getElementById('payPurSearch2')?.value || '').trim().toLowerCase();
+  const rows2 = [];
+  all.forEach(r => (r.due_list || []).forEach(x => { if (!q2 || String(r.customer || '').toLowerCase().includes(q2)) rows2.push({customer: r.customer || '', term: Number(x[2]) || Number(r.term) || 0, date: String(x[0] || ''), amt: Number(x[1]) || 0}); }));
+  rows2.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (b.amt - a.amt));
+  const tot2 = rows2.reduce((a, r) => a + r.amt, 0);
+  const b2 = rows2.map(r => '<tr class="pay-row" style="cursor:pointer" data-customer="' + escHtml(r.customer) + '"><td style="font-weight:700;color:#1a5fb4;text-decoration:underline">' + escHtml(r.customer) + '</td>'
+    + '<td style="text-align:center">' + _purTermTxt(r.term) + '</td>' + td(fmt(r.amt), 'color:#c0392b;font-weight:800') + '<td style="text-align:center;font-weight:700">' + escHtml(_purDate(r.date)) + '</td></tr>').join('');
+  h2.innerHTML = '<table class="ro" style="width:100%;min-width:600px"><thead><tr><th>Customer Name</th><th style="text-align:center">Payment Term</th><th style="text-align:right">Overdue Payment (this month)</th><th style="text-align:center">Overdue Date</th></tr></thead><tbody>'
+    + (b2 || '<tr><td colspan="4" style="text-align:center;padding:20px;color:#999">No payments falling due this month</td></tr>')
+    + '</tbody><tfoot><tr style="font-weight:800;background:var(--cn-ivory);position:sticky;bottom:0;z-index:5;box-shadow:0 -1px 0 #ccc"><td>Total (' + new Set(rows2.map(r => r.customer)).size + ' customers)</td><td></td>' + td(fmt(tot2)) + '<td></td></tr></tfoot></table>';
+  _purT2Exp = rows2;
 }
 function exportPayPurchaseTarget(){
   renderPayPurchaseTarget();
-  const x = _purTgtExport; if (!x || !x.rows.length) { alert('No data to export'); return; }
-  const data = [x.sumRows[0]].concat(x.bkRows, [x.sumRows[1], x.sumRows[2]]).map(r => [r[0], r[1] == null ? '' : r[1], Math.round(r[2]), Math.round(r[3]), Math.round(r[4]), r[5] == null ? '' : r[5], r[6]]);
-  data.push([]);
-  data.push(['Customer Name', 'Payment Term (days)', 'Existing: Opening Overdue', 'Existing: Collected', 'Existing: Pending', 'New: Pool', 'New: Collected', 'New: Pending', 'Total Collected']);
-  x.rows.forEach(r => data.push([r.customer, r.term, Math.round(r.open), Math.round(r.coll), Math.round(r.pend), Math.round(r.np), Math.round(r.nc), Math.round(r.npend), Math.round(r.tot)]));
-  _dlCsv(['Particulars', 'Target', 'Pool (Collectable)', 'Collected', 'Pending (Pool)', 'Target Left', '% of Target'], data, 'purchase_target');
+  const rows = _purT1Exp; if (!rows || !rows.length) { alert('No data to export'); return; }
+  const data = rows.map(r => [r.customer, r.term > 0 ? r.term : '', Math.round(r.amt)]);
+  data.push(['Total (' + rows.length + ' customers)', '', Math.round(rows.reduce((a, r) => a + r.amt, 0))]);
+  _dlCsv(['Customer Name', 'Payment Term (days)', 'Delayed Payment'], data, 'purchase_target_existing_ageing');
+}
+function exportPayPurchaseTarget2(){
+  renderPayPurchaseTarget();
+  const rows = _purT2Exp; if (!rows || !rows.length) { alert('No data to export'); return; }
+  const data = rows.map(r => [r.customer, r.term > 0 ? r.term : '', Math.round(r.amt), _purDate(r.date)]);
+  data.push(['Total (' + new Set(rows.map(r => r.customer)).size + ' customers)', '', Math.round(rows.reduce((a, r) => a + r.amt, 0)), '']);
+  _dlCsv(['Customer Name', 'Payment Term (days)', 'Overdue Payment (this month)', 'Overdue Date'], data, 'purchase_target_new_business');
 }
 const renderPayPurchaseTarget_d = _debounce(() => renderPayPurchaseTarget(), 250);
-window.renderPayPurchaseTarget = renderPayPurchaseTarget; window.exportPayPurchaseTarget = exportPayPurchaseTarget; window.renderPayPurchaseTarget_d = renderPayPurchaseTarget_d;
+window.renderPayPurchaseTarget = renderPayPurchaseTarget; window.exportPayPurchaseTarget = exportPayPurchaseTarget; window.exportPayPurchaseTarget2 = exportPayPurchaseTarget2; window.renderPayPurchaseTarget_d = renderPayPurchaseTarget_d;
 // Single delegated click handler for customer rows (today + month-end tables)
 document.addEventListener('click', function(ev){
   const agExp = ev.target.closest && ev.target.closest('.ag-exp-btn');
@@ -38093,13 +38114,16 @@ def _build_payments():
         return target_pairs, paid_pairs
 
     def _purchase_target_calc(ents, term_days):
-        """V25.75 Purchase Target split for one customer.
+        """V25.75/76 Purchase Target split for one customer.
 
         Existing ageing = invoices still unpaid at month opening whose due date is before the 1st
         (bucketed by ageing as on the 1st). New business = invoices (billed earlier or this month)
         whose due date falls inside this month + every bill raised this month.
         Collected = Receipt-voucher credits dated this month, applied oldest invoice first.
+        V25.76: also returns the payment term (sheet value only, 0 = not found) and the list of
+        still-unpaid invoices falling due this month: [[due date, unpaid amount, term], ...].
         """
+        cust_term = to_int(term_days)
         open_before = []
         adv = 0.0
         cur = []
@@ -38119,7 +38143,7 @@ def _build_payments():
                         amt -= used
                         adv -= used
                     if amt > 0.009:
-                        open_before.append({"due": due, "amt": amt})
+                        open_before.append({"due": due, "amt": amt, "terms": to_int(e.get("terms"))})
                 if credit > 0.009:
                     cp0 = credit
                     for inv0 in open_before:
@@ -38134,7 +38158,7 @@ def _build_payments():
                         adv += cp0
             elif dt <= month_end:
                 if debit > 0.009:
-                    cur.append({"due": due, "amt": debit, "cur": True})
+                    cur.append({"due": due, "amt": debit, "cur": True, "terms": to_int(e.get("terms"))})
                 if credit > 0.009 and _is_received_payment_vtype(e.get("vch_type")):
                     pool += credit
         for inv0 in cur:
@@ -38148,26 +38172,35 @@ def _build_payments():
         coll_bk = {}
         new_pool = 0.0
         new_coll = 0.0
+        ex_term = 0
+        due_map = {}
         for q in queue:
             amt = q["amt"]
             due = q["due"]
             applied = min(pool, amt)
             pool -= applied
+            rem = amt - applied
             if due and due < month_start_g:
                 b = _ag_bucket((month_start_g - due).days)
                 open_bk[b] = open_bk.get(b, 0.0) + amt
                 coll_bk[b] = coll_bk.get(b, 0.0) + applied
+                if rem > 0.5 and not ex_term and q.get("terms"):
+                    ex_term = q["terms"]
             elif q.get("cur") or (due and month_start_g <= due <= month_end):
                 new_pool += amt
                 new_coll += applied
+            if rem > 0.5 and due and month_start_g <= due <= month_end:
+                k_ = (due, q.get("terms") or cust_term or 0)
+                due_map[k_] = due_map.get(k_, 0.0) + rem
         if not open_bk and new_pool <= 0.009:
             return None
         return {
-            "term": int(to_int(term_days) or 30),
+            "term": int(ex_term or cust_term or 0),
             "open_bk": {k: round(v, 0) for k, v in open_bk.items()},
             "coll_bk": {k: round(v, 0) for k, v in coll_bk.items()},
             "new_pool": round(new_pool, 0),
             "new_coll": round(new_coll, 0),
+            "due_list": [[k_[0].strftime("%Y-%m-%d"), round(v, 0), int(k_[1])] for k_, v in sorted(due_map.items())],
         }
 
     for nm, entries in by_cust.items():
