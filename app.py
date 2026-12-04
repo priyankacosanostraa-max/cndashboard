@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.72 (PAYMENTS TAB, Payment Age table: every overdue bucket row (0-30, 31-60, 61-90, 91-180, >180) now has its own Export button = that range's customers with Delayed Days + Overdue Amount; the top Export CSV now lists ALL delayed customers payment-wise - a customer with more than one delayed payment gets one row per delay (same customer name, Delayed Days, Overdue Amount). Nothing else changed)
 # Cosa Nostraa — V25.71 (PAYMENTS TAB: Payment Age table - each bucket's Overdue now also shows its % of total overdue (Total = 100%); Delayed Payments table - column heading is now "Delayed Days (from 1st delay date)". Nothing else changed) · V25.70 (PAYMENTS TAB, Aging Bucket table: "Sum of Balance" column replaced by "Due" and "Overdue" columns (0 Days = Due, all other buckets = Overdue, ageing wise); total row and Export CSV follow. Nothing else changed) · V25.69 (SPEED: sales-total engine now single-pass and remembers results per SKU + filter set until data reload (CMB children no longer re-scan the CMB sales again and again); heading-clean-up observer batched, Repeat Orders column filters + Repeat Customers search debounced. Numbers unchanged. Nothing else changed)
 # Cosa Nostraa — V25.68 (RAMAYANA TAB 3rd table (Ramayana Overall) EXPORTS: Selling Price added. SKU PIVOT export = new "Selling Price" column (per-unit selling price of the SKU's own orders under the active filters); TRANSACTIONS export = new "Selling Price" column (per order line, blank for Set Item rows). Nothing else changed)
 # Cosa Nostraa — V25.68 (DELAYED PAYMENTS table: Delayed Days now count only AFTER the payment term ends - due date = billing (invoice) date + payment term (invoice Terms, else customer term, else 30 days); e.g. 30-day term, billed 1 Dec -> due 31 Dec, 1 day delayed on 1 Jan. Amount = unpaid invoices past that due date. Nothing else changed) · V25.67 (PRODUCT PHOTOS FIX: photos from the All Product (inventory) sheet now load everywhere - All Products cards, SKU Details, Repeat Orders and every other tab. If the sheet image link is blocked by the browser (hotlink/referrer block, Drive thumbnail limit) the photo is retried automatically through the server image proxy (new /api/img-proxy, only known inventory image links are allowed), then once more after a short wait. Referrer is no longer sent to image hosts. Nothing else changed) · V25.66 (SECURITY: all 23 Google Sheet links/IDs removed from the source -> read from env vars / SHEET_LINKS_JSON / private sheet_links.json via _sheet_link(); /api/bulk-combo-upload is now admin-only on the server. Nothing else changed) · V25.65 (MENU: removed the NEW badges; Ramayana, Website Best Sellers and Refresh now use the same title/description font + colour as every other menu item (they were missing from MENU_TAB_META). Nothing else changed) · V25.64 (PROFIT MARGIN tab removed completely: menu button (m14), page, JS, CSS, /api/sku-costs backend and its cache. Nothing else changed) · V25.63 (WEBSITE RETURNS > All Website Orders table: new "Sparsh Comment" column + filter (dropdown: All / With Comment / No Comment / each comment). Comment comes from the live sparsh comment sheet matched by Order ID (SPARSH_COMMENT_URL env can override the sheet). Also in Export All Orders CSV. Nothing else changed) · V25.62 (DELAYED PAYMENTS table: if no Payment Term is found for a customer (ledger Terms and Terms sheet both blank/0), 30 days is shown by default. Nothing else changed) · V25.61 (PAYMENTS Terms sheet (Sheet2) FIX: its customer column is named Vendor_SBC, which the loader was dropping, so no customer matched its Terms/Tag and Payment Term showed 0 days. Vendor_SBC is now read as the customer name column. Nothing else changed) · V25.60 (DELAYED PAYMENTS table: Payment Term now comes from the ledger Terms (Full_Ledger_Main column G) of the customer's oldest overdue invoice (fallback: Terms sheet), was showing 0 days. Nothing else changed) · V25.59 (MENU: Refresh button (hard refresh, same as Ctrl+Shift+R) moved from the Home tab to the very first item of the menu; removed from Home. Nothing else changed) · V25.58 (PAYMENTS TAB, Delayed Payments table: new "Payment Term" column (days) right after Customer Name, also in its Export CSV. Nothing else changed) · V25.57 (PAYMENTS TAB: new last table "Delayed Payments" - customers with overdue money, Delayed Days (oldest unpaid invoice past due) + Amount, 0-day customers hidden, Tag/Type + customer search filters, Export CSV. Nothing else changed) · V25.56 (HOME TAB: Refresh button at the very top = hard refresh like Ctrl+Shift+R (clears cache + reloads). Nothing else changed) · V25.55 (RAMAYANA TAB 3rd table (Ramayana Overall): DRR (daily run rate = units / days since the SKU's first order; only orders from 2026-10-01 are counted) + Inv Days (Inv Stock / DRR) added in the dashboard (KPI cards + table columns) and in both Excel exports (pivot + transactions, incl. a KPI Summary sheet). Nothing else changed) · V25.54 (RAMAYANA TAB 3rd table: Transactions view shows "(Via CMB Sold)" rows (SKU sold only inside Ramayana CMBs also appears); Transactions EXCEL export now uses the same Row Types as Repeat Orders - Gift Set / Product / — Set Item. REPEAT ORDERS Transactions: unchanged from V25.52 (no In/Via CMB rows)) · V25.52 (TARGET TAB: Blinkit and Instamart are now picked from Customer Name (cossa + cosa_orderdate) whatever the Type column says - Instamart row in Marketplace Sheet Sales, Qcom row in Target / Glimpse. Nothing else changed) · V25.51 (REPEAT ORDERS TRANSACTIONS view: faster load - per-SKU price/stock/WIP calculated once per SKU instead of once per sale entry) · V25.50 (REPEAT ORDERS EXPORT: Month-Year is paste-safe text Nov-26 for Google Sheets) · V25.49 (REPEAT ORDERS EXPORT: Dispatch Date / Launch Date are real Excel dates shown as dd-mm-yyyy; Month-Year is a real date (1st of the Dispatch Date month) shown as Nov-26) · V25.48 (REPEAT ORDERS EXPORT: Dispatch Date / Launch Date hard-coded as text dd-mm-yyyy, Month-Year (Nov-26) taken from that Dispatch Date text) · V25.47 (REPEAT ORDERS: 7D/15D/30D Sale columns removed from the dashboard table, its column filters and the export · Total Sold now sits right next to Individual Sold / In CMBs Sold (dashboard + export) and follows the active filters · Dispatch Date / Launch Date shown as 04-Nov-2026 · Transactions export has a last column Month-Year (Nov-26) from Dispatch Date. Nothing else changed) · V25.46 (REPEAT ORDERS + RAMAYANA TAB, TRANSACTIONS view: "In CMB Sold" / "Via CMB Sold" rows removed from the table and the export; only the SKU's own order lines are shown. Nothing else changed) · V25.45 (RAMAYANA TAB, 3rd table (Ramayana Overall): now 2 views like Repeat Orders - SKU PIVOT (Individual Sold / In CMB Sold / Total Sold) and TRANSACTIONS order-date wise, where a CMB sale is tagged "(Via CMB Sold)" with its CMB; Export Excel works for both views) · V25.44 (SKU FINDER: photo search now shows 10 results + a "Show more similar results" button that reveals 10 more similar SKUs, no repeats · SKU DETAILS CRASH FIX: opening a SKU from any tab no longer freezes/crashes the browser - revenue-share context read the DOM filters 5x per SKU of the whole catalogue, now read once) · V25.42 (COMBO RISK child -> parent CMBs export: Parent CMB names are now the CN Name (All Product 'Name' column AF), comma separated in the same order as Parent CMB SKUs) · V25.41 (COMBO RISK child -> parent CMBs table: Export CSV now also has Parent CMB Names, comma separated in the same order as Parent CMB SKUs) · V25.40 (COMBO RISK TAB new table: one row per child SKU (from column I Combo Details) with ALL its parent CMB SKUs (column B) comma separated in front; child SKU filter narrows it, blank = all) · V25.39 (COMBO RISK TAB new filter reversed: select parent CMB(s) -> every child SKU of those CMBs is listed with Image, and in front of each child ALL CMBs using it, comma separated) · V25.38 (COMBO DETAILS: child SKUs / parent CMBs now come ONLY from All Product column I (Combo Details) everywhere in the dashboard - Stone Details/Remarks (column J) is no longer used for child SKUs, not even as fallback; column J text is kept only for search and the 'customer' hide rule) · V25.37 (COMBO RISK TAB: new 'Child SKU' search + select filter showing Child SKU, Image and all parent CMBs comma separated)
@@ -23502,12 +23503,13 @@ function renderPayments(){
         <td style="padding:5px 8px;color:#1a5fb4;text-decoration:underline">${escHtml(k)}</td>
         <td style="text-align:right;font-weight:700;padding:5px 8px;color:#1f7a3a">${k==="0 Days" ? fmt(agTotals[k]) : '–'}</td>
         <td style="text-align:right;font-weight:700;padding:5px 8px;color:#c0392b">${k==="0 Days" ? '–' : fmt(agTotals[k]) + ' <span style="font-size:.68rem;font-weight:600;opacity:.85">(' + (grandOver>0 ? (agTotals[k]/grandOver*100).toFixed(1) : '0.0') + '%)</span>'}</td>
+        <td style="text-align:center;padding:5px 8px">${k==="0 Days" ? '' : '<button type="button" class="go-btn ag-exp-btn" data-bucket="' + escHtml(k) + '" style="width:auto;padding:3px 9px;font-size:.58rem;letter-spacing:1px;background:#2f6f3e">Export</button>'}</td>
       </tr>`).join('');
     agHost.innerHTML = `<table class="ro" style="width:100%;font-size:.78rem"><thead><tr>
-        <th style="padding:5px 8px">Aging Bucket</th><th style="text-align:right;padding:5px 8px">Due</th><th style="text-align:right;padding:5px 8px">Overdue</th>
+        <th style="padding:5px 8px">Aging Bucket</th><th style="text-align:right;padding:5px 8px">Due</th><th style="text-align:right;padding:5px 8px">Overdue</th><th style="text-align:center;padding:5px 8px">Export</th>
       </tr></thead><tbody>${body}</tbody>
       <tfoot><tr style="font-weight:800;background:var(--cn-ivory)">
-        <td style="padding:5px 8px">Total</td><td style="text-align:right;padding:5px 8px;color:#1f7a3a">${fmt(grandDue)}</td><td style="text-align:right;padding:5px 8px;color:#c0392b">${fmt(grandOver)} <span style="font-size:.68rem;font-weight:600;opacity:.85">(${grandOver>0 ? '100.0' : '0.0'}%)</span></td>
+        <td style="padding:5px 8px">Total</td><td style="text-align:right;padding:5px 8px;color:#1f7a3a">${fmt(grandDue)}</td><td style="text-align:right;padding:5px 8px;color:#c0392b">${fmt(grandOver)} <span style="font-size:.68rem;font-weight:600;opacity:.85">(${grandOver>0 ? '100.0' : '0.0'}%)</span></td><td></td>
       </tr></tfoot></table>
       <p style="color:var(--cn-mid);font-size:.7rem;margin-top:6px">Respects Tag/Search/Show filters. 0 Days = Due (within term / not overdue yet); all other buckets = Overdue, ageing wise.</p>`;
   }
@@ -23774,12 +23776,34 @@ function exportPayMonthEnd(){
   const data = rows.map(r => [r.customer, r.tag||'', r.due_me||0, r.overdue_me||0, r.balance||0]);
   _dlCsv(headers, data, 'outstanding_till_month_end');
 }
-function exportPayAging(){
-  if (!_payAgingTotalsExport.length){ alert('No data to export'); return; }
-  const headers = ['Aging Bucket','Due','Overdue'];
-  const data = _payAgingTotalsExport.map(a => [a.bucket, a.due, a.overdue]);
-  _dlCsv(headers, data, 'aging_bucket');
+/* V25.72: Payment Age exports. Each delayed payment (days overdue + unpaid amount) is its own row, so a customer with more than one delay appears on several rows with the same name. */
+function _payAgeBucketOf(days){ return days <= 30 ? '0-30 Days' : days <= 60 ? '31-60 Days' : days <= 90 ? '61-90 Days' : days <= 180 ? '91-180 Days' : '>180 Days'; }
+function _payAgingDelayRows(bucket){
+  const out = [];
+  (_payAgingRows || []).forEach(r => {
+    (r.aging_inv || []).forEach(p => {
+      const days = Number(p[0]) || 0, amt = Number(p[1]) || 0;
+      if (days <= 0 || amt <= 0.5) return;
+      const b = _payAgeBucketOf(days);
+      if (bucket && b !== bucket) return;
+      out.push({customer: r.customer || '', tag: r.tag || 'Unknown', days: days, amount: Math.round(amt), bucket: b});
+    });
+  });
+  out.sort((a, b) => (a.customer < b.customer ? -1 : a.customer > b.customer ? 1 : 0) || (a.days - b.days));
+  return out;
 }
+function _payAgingExportCsv(bucket, fileName){
+  const rows0 = _payAgingRows || [];
+  if (rows0.length && !rows0.some(r => 'aging_inv' in r)) { alert('Click Refresh (top) to load delayed days, then export again.'); return; }
+  const rows = _payAgingDelayRows(bucket);
+  if (!rows.length) { alert('No delayed payments to export'); return; }
+  const data = rows.map(r => [r.customer, r.tag, r.days, r.amount, r.bucket]);
+  data.push(['Total (' + new Set(rows.map(r => r.customer)).size + ' customers)', '', '', rows.reduce((a, r) => a + r.amount, 0), '']);
+  _dlCsv(['Customer Name', 'Tag', 'Delayed Days', 'Overdue Amount', 'Aging Bucket'], data, fileName);
+}
+function exportPayAging(){ _payAgingExportCsv('', 'aging_all_delayed_payments'); }
+function exportPayAgingBucket(bucket){ _payAgingExportCsv(bucket, 'aging_' + String(bucket).replace(/[^0-9A-Za-z]+/g, '_')); }
+window.exportPayAgingBucket = exportPayAgingBucket;
 function exportPayWeek(){
   if (!_payWeekRowsExport.length){ alert('No data to export'); return; }
   const headers = ['Week','Range','Opening Balance','Due / Overdue Target','Payment Received','Closing Balance'];
@@ -23843,6 +23867,8 @@ const renderPayDelayed_d = _debounce(() => renderPayDelayed(), 200);
 window.sortPayDel = sortPayDel; window.renderPayDelayed = renderPayDelayed; window.exportPayDelayed = exportPayDelayed; window.renderPayDelayed_d = renderPayDelayed_d;
 // Single delegated click handler for customer rows (today + month-end tables)
 document.addEventListener('click', function(ev){
+  const agExp = ev.target.closest && ev.target.closest('.ag-exp-btn');
+  if (agExp && agExp.dataset && agExp.dataset.bucket) { exportPayAgingBucket(agExp.dataset.bucket); return; }
   const tr = ev.target.closest && ev.target.closest('.pay-row');
   if (tr && tr.dataset && tr.dataset.customer) loadCustomerLedger(tr.dataset.customer);
   const agTr = ev.target.closest && ev.target.closest('.ag-bucket-row');
@@ -38024,6 +38050,7 @@ def _build_payments():
         cust_dl_days = 0       # V25.68 Delayed Payments: days after (billing date + payment term) of the oldest unpaid invoice
         cust_dl_term = 0       # payment term of that invoice
         cust_dl_amt = 0.0      # total unpaid amount of invoices whose (billing date + term) has passed
+        cust_ag_inv = {}       # V25.72 Payment Age export: {days overdue: unpaid amount} (same ageing basis as the Payment Age table)
         for inv in open_inv:
             rem = round(inv["amt"], 2)
             if rem <= 0.009:
@@ -38056,6 +38083,7 @@ def _build_payments():
                 bkt = _ag_bucket(od)
                 aging[bkt] += rem
                 cust_aging[bkt] += rem
+                cust_ag_inv[od] = cust_ag_inv.get(od, 0.0) + rem
             else:
                 cust_due += rem
                 aging["0 Days"] += rem
@@ -38132,6 +38160,7 @@ def _build_payments():
             "delay_term": int(cust_dl_term or term_days or 30),
             "delay_amount": round(cust_dl_amt, 0),
             "aging": {k: round(v, 0) for k, v in cust_aging.items()},
+            "aging_inv": [[int(dd_), round(am_, 2)] for dd_, am_ in sorted(cust_ag_inv.items())],
             "collected_month": round(cust_collected_month, 0),
             "carry_over_overdue": round(cust_carry_over, 0),
             "week_due": _cust_week_due,
