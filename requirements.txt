@@ -8,3 +8,4 @@ google-genai
 gradio_client
 gunicorn
 reportlab
+google-auth
