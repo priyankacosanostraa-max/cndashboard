@@ -1,3 +1,5 @@
+# Cosa Nostraa — V25.74 (PAYMENTS TAB, Payment Age exports (top Export CSV + every bucket Export) now follow the Delayed Payments table rule: delayed days count only AFTER billing (invoice) date + payment term (invoice Terms, else customer term, else 30 days); each unpaid invoice past that date is a row (Delayed Days, Overdue Amount, Payment Term), so export totals match the Delayed Payments table. Payment Age table itself unchanged. Nothing else changed)
+# Cosa Nostraa — V25.73 (PAYMENTS TAB, Payment Age exports (top Export CSV + every bucket Export): new "Payment Term (days)" column next to Customer Name - term of that delayed payment (invoice Terms, else customer term, else 30 days). Nothing else changed)
 # Cosa Nostraa — V25.72 (PAYMENTS TAB, Payment Age table: every overdue bucket row (0-30, 31-60, 61-90, 91-180, >180) now has its own Export button = that range's customers with Delayed Days + Overdue Amount; the top Export CSV now lists ALL delayed customers payment-wise - a customer with more than one delayed payment gets one row per delay (same customer name, Delayed Days, Overdue Amount). Nothing else changed)
 # Cosa Nostraa — V25.71 (PAYMENTS TAB: Payment Age table - each bucket's Overdue now also shows its % of total overdue (Total = 100%); Delayed Payments table - column heading is now "Delayed Days (from 1st delay date)". Nothing else changed) · V25.70 (PAYMENTS TAB, Aging Bucket table: "Sum of Balance" column replaced by "Due" and "Overdue" columns (0 Days = Due, all other buckets = Overdue, ageing wise); total row and Export CSV follow. Nothing else changed) · V25.69 (SPEED: sales-total engine now single-pass and remembers results per SKU + filter set until data reload (CMB children no longer re-scan the CMB sales again and again); heading-clean-up observer batched, Repeat Orders column filters + Repeat Customers search debounced. Numbers unchanged. Nothing else changed)
 # Cosa Nostraa — V25.68 (RAMAYANA TAB 3rd table (Ramayana Overall) EXPORTS: Selling Price added. SKU PIVOT export = new "Selling Price" column (per-unit selling price of the SKU's own orders under the active filters); TRANSACTIONS export = new "Selling Price" column (per order line, blank for Set Item rows). Nothing else changed)
@@ -23786,7 +23788,7 @@ function _payAgingDelayRows(bucket){
       if (days <= 0 || amt <= 0.5) return;
       const b = _payAgeBucketOf(days);
       if (bucket && b !== bucket) return;
-      out.push({customer: r.customer || '', tag: r.tag || 'Unknown', days: days, amount: Math.round(amt), bucket: b});
+      out.push({customer: r.customer || '', term: Number(p[2]) || 0, tag: r.tag || 'Unknown', days: days, amount: Math.round(amt), bucket: b});
     });
   });
   out.sort((a, b) => (a.customer < b.customer ? -1 : a.customer > b.customer ? 1 : 0) || (a.days - b.days));
@@ -23797,9 +23799,9 @@ function _payAgingExportCsv(bucket, fileName){
   if (rows0.length && !rows0.some(r => 'aging_inv' in r)) { alert('Click Refresh (top) to load delayed days, then export again.'); return; }
   const rows = _payAgingDelayRows(bucket);
   if (!rows.length) { alert('No delayed payments to export'); return; }
-  const data = rows.map(r => [r.customer, r.tag, r.days, r.amount, r.bucket]);
-  data.push(['Total (' + new Set(rows.map(r => r.customer)).size + ' customers)', '', '', rows.reduce((a, r) => a + r.amount, 0), '']);
-  _dlCsv(['Customer Name', 'Tag', 'Delayed Days', 'Overdue Amount', 'Aging Bucket'], data, fileName);
+  const data = rows.map(r => [r.customer, r.term, r.tag, r.days, r.amount, r.bucket]);
+  data.push(['Total (' + new Set(rows.map(r => r.customer)).size + ' customers)', '', '', '', rows.reduce((a, r) => a + r.amount, 0), '']);
+  _dlCsv(['Customer Name', 'Payment Term (days)', 'Tag', 'Delayed Days', 'Overdue Amount', 'Aging Bucket'], data, fileName);
 }
 function exportPayAging(){ _payAgingExportCsv('', 'aging_all_delayed_payments'); }
 function exportPayAgingBucket(bucket){ _payAgingExportCsv(bucket, 'aging_' + String(bucket).replace(/[^0-9A-Za-z]+/g, '_')); }
@@ -38050,7 +38052,7 @@ def _build_payments():
         cust_dl_days = 0       # V25.68 Delayed Payments: days after (billing date + payment term) of the oldest unpaid invoice
         cust_dl_term = 0       # payment term of that invoice
         cust_dl_amt = 0.0      # total unpaid amount of invoices whose (billing date + term) has passed
-        cust_ag_inv = {}       # V25.72 Payment Age export: {days overdue: unpaid amount} (same ageing basis as the Payment Age table)
+        cust_ag_inv = {}       # V25.72/73 Payment Age export: {(days overdue, payment term): unpaid amount} (same ageing basis as the Payment Age table)
         for inv in open_inv:
             rem = round(inv["amt"], 2)
             if rem <= 0.009:
@@ -38071,6 +38073,7 @@ def _build_payments():
                 if today > _dl_due:
                     cust_dl_amt += rem
                     _dl_od = (today - _dl_due).days
+                    cust_ag_inv[(_dl_od, _dl_term)] = cust_ag_inv.get((_dl_od, _dl_term), 0.0) + rem   # V25.74 export rows = Delayed Payments rule
                     if _dl_od > cust_dl_days:
                         cust_dl_days = _dl_od
                         cust_dl_term = _dl_term
@@ -38083,7 +38086,6 @@ def _build_payments():
                 bkt = _ag_bucket(od)
                 aging[bkt] += rem
                 cust_aging[bkt] += rem
-                cust_ag_inv[od] = cust_ag_inv.get(od, 0.0) + rem
             else:
                 cust_due += rem
                 aging["0 Days"] += rem
@@ -38160,7 +38162,7 @@ def _build_payments():
             "delay_term": int(cust_dl_term or term_days or 30),
             "delay_amount": round(cust_dl_amt, 0),
             "aging": {k: round(v, 0) for k, v in cust_aging.items()},
-            "aging_inv": [[int(dd_), round(am_, 2)] for dd_, am_ in sorted(cust_ag_inv.items())],
+            "aging_inv": [[int(k_[0]), round(am_, 2), int(k_[1])] for k_, am_ in sorted(cust_ag_inv.items())],
             "collected_month": round(cust_collected_month, 0),
             "carry_over_overdue": round(cust_carry_over, 0),
             "week_due": _cust_week_due,
