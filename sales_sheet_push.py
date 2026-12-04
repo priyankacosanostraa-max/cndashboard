@@ -9,8 +9,10 @@ What it does
   * Never written: Column A, the formula columns right after "Offline Sold" (default 2 columns),
     and any export column whose header is not in the sheet (reported back to the user).
   * Dates are written as real dates (no text / locale problems), Discount % as a real percentage.
-  * After the last chunk: leftover old rows are cleared, formula columns are filled down for new rows
-    (copied from row 2), and date / percent number formats are applied.
+  * After the last chunk: AT is rebuilt from Dispatch Date as an open-ended month-year
+    array formula (Apr-26, Nov-26). It has no legacy row cutoff or day/month swap.
+  * Leftover data rows are cleared; other array-formula spill ranges are preserved.
+    Ordinary formulas are filled down and date / percent formats are applied.
 
 Environment variables (Railway)
   GOOGLE_SERVICE_ACCOUNT_JSON   full service-account JSON (or the same JSON base64-encoded)
@@ -36,6 +38,7 @@ from flask import request, jsonify, session
 SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 _LOCK = threading.Lock()
 _SESS = {"s": None}
+_MONTH_COL = 45  # AT, zero-based; dedicated month-year output requested by the user.
 
 
 # ───────────────────────── helpers ─────────────────────────
@@ -179,6 +182,8 @@ def _read_headers(cfg):
 def build_mapping(export_headers, sheet_headers, cfg):
     """Returns (mapping, unmapped, formula_cols). mapping = [(export_idx, sheet_col_idx, header)]."""
     nh = [norm(h) for h in sheet_headers]
+    if len(nh) <= _MONTH_COL or nh[_MONTH_COL] not in {"month", "month-year", "month year"}:
+        raise RuntimeError("Expected the month/month-year header in AT1; no data was written.")
     after = norm(cfg["after"])
     if after not in nh:
         raise RuntimeError("Header '%s' not found in row 1 of the Sales tab" % cfg["after"])
@@ -193,7 +198,7 @@ def build_mapping(export_headers, sheet_headers, cfg):
             unmapped.append(h)
             continue
         si = nh.index(n)                       # first column carrying that header
-        if si in form_cols or si == 0 or si in used:
+        if si in form_cols or si in (0, _MONTH_COL) or si in used:
             unmapped.append(h)
             continue
         used.add(si)
@@ -203,6 +208,26 @@ def build_mapping(export_headers, sheet_headers, cfg):
         if req not in mapped_names:
             raise RuntimeError("Required column '%s' could not be matched with the Sales tab header row" % req)
     return mapping, unmapped, form_cols
+
+
+def _month_formula_requests(sheet_id, dispatch_col):
+    """Replace the old AT spill and any blocking values, preserving cell formatting.
+
+    Dispatch Date is already written as a numeric Sheets date by _to_serial.
+    TEXT returns the existing English mmm-yy display in the sheet's en_GB locale.
+    An open-ended range also covers future grid expansion and leaves blank dates blank.
+    """
+    date_range = "%s2:%s" % (col_letter(dispatch_col), col_letter(dispatch_col))
+    formula = '=ARRAYFORMULA(IF(%s="","",IFERROR(TEXT(%s,"mmm-yy"),"CHECK")))' % (date_range, date_range)
+    column_range = {"sheetId": sheet_id, "startRowIndex": 1,
+                    "startColumnIndex": _MONTH_COL, "endColumnIndex": _MONTH_COL + 1}
+    return [
+        {"updateCells": {"range": column_range, "fields": "userEnteredValue"}},
+        {"updateCells": {
+            "start": {"sheetId": sheet_id, "rowIndex": 1, "columnIndex": _MONTH_COL},
+            "rows": [{"values": [{"userEnteredValue": {"formulaValue": formula}}]}],
+            "fields": "userEnteredValue"}},
+    ]
 
 
 # ───────────────────────── one chunk ─────────────────────────
@@ -252,15 +277,22 @@ def push_chunk(export_headers, rows, offset, total, first, last):
     old_n = len(existing.get("values") or [])                       # filled rows (from row 2) in 1st formula col
     tmpl = _api("GET", "%s/%s/values/%s" % (SHEETS, sid, quote(_a1(tab, "%s2:%s2" % (f_first, f_last)), safe="")),
                 params={"valueRenderOption": "FORMULA"})
-    # 3a) clear old leftover rows below the new data (data columns + formula columns)
-    clear_cols = [si for _, si, _ in mapping] + form_cols
+    trow = (tmpl.get("values") or [[]])[0]
+    # Do not clear a portion of an array spill (Google Sheets rejects that).
+    # AT is rebuilt atomically below; other array formulas remain untouched.
+    array_cols = {c for k, c in enumerate(form_cols)
+                  if k < len(trow) and "ARRAYFORMULA" in str(trow[k]).upper()}
+    clear_cols = [si for _, si, _ in mapping] + [
+        c for c in form_cols if c != _MONTH_COL and c not in array_cols]
     _api("POST", "%s/%s/values:batchClear" % (SHEETS, sid), json={"ranges": [
         _a1(tab, "%s%d:%s" % (col_letter(c), total + 2, col_letter(c))) for c in clear_cols]})
 
-    trow = (tmpl.get("values") or [[]])[0]
-    reqs = []
+    dispatch_col = next(si for _, si, h in mapping if norm(h) == "dispatch date")
+    reqs = _month_formula_requests(meta["sheetId"], dispatch_col)
     if total > old_n:
         for k, c in enumerate(form_cols):
+            if c == _MONTH_COL:
+                continue
             f = trow[k] if k < len(trow) else ""
             if not (isinstance(f, str) and f.startswith("=")):
                 result["warnings"].append("Formula column %s has no formula in row 2 - not filled down." % col_letter(c))
