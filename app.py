@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.78 (REPEAT ORDERS > TRANSACTIONS: new admin-only "Push to Google Sheet" button - sends the same rows as Export Excel straight into the Sales tab of the Inventory Health sheet (columns matched by header name, formula columns untouched, dates as real dates). Nothing else changed)
 # Cosa Nostraa — V25.77 (PAYMENTS TAB, Purchase Target TABLE 2 (New business): one row per customer - customer name once, Overdue Date shows every date on which that customer's payments become overdue this month (comma separated, earliest first), Overdue Payment = sum of all those payments; Payment Term from sheet (several terms shown comma separated); Export CSV follows. Nothing else changed)
 # Cosa Nostraa — V25.76 (PAYMENTS TAB, Purchase Target now 2 clean tables, each with Export CSV and customer-name click -> ledger: TABLE 1 Existing ageing (Rs 20L target): Customer Name, Payment Term (days), Delayed Payment (unpaid overdue from before the 1st); TABLE 2 New business (Rs 50L target): Customer Name, Payment Term (days), Overdue Payment this month + Overdue Date (invoice due date). Payment Term is taken only from the sheets (invoice Terms in the ledger, else the Terms sheet) - never guessed; blank shows a dash. Nothing else changed)
 # Cosa Nostraa — V25.75 (PAYMENTS TAB: new last table "Purchase Target" (tag Purchase only) - monthly collection target split into Existing ageing (invoices overdue before the 1st of the month, ageing-wise buckets) and New business (invoices falling due this month + this month's new bills); editable targets (default 20L + 50L = 70L), Pool / Collected / Pending / Target Left / %, customer-wise follow-up list, Export CSV. Collected = Receipt vouchers of this month applied oldest invoice first. Nothing else changed)
@@ -8537,6 +8538,7 @@ select.lg-in option{background:#fff;color:#1a1610}
       <div class="ro-export">
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px" onclick="exportRO('csv')">Export CSV</button>
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="exportRO('xls')">Export Excel</button>
+        <button id="roPushBtn" class="go-btn" style="display:none;width:auto;padding:9px 14px;letter-spacing:2px;background:#0b8043;color:#fff" onclick="exportRO('sheet')" title="Transactions view only - replaces the data in the Google Sheet Sales tab">Push to Google Sheet</button>
       </div>
     </div>
     <div class="ro-wrap">
@@ -13091,6 +13093,44 @@ function augmentWithDailySTR(headers, data){
   return {headers: newHeaders, data: outData};
 }
 
+/* V25.78: Push to Google Sheet - same rows as Export Excel, sent in chunks to /api/push-sales-sheet */
+(function(){ function showPush(){ var b = document.getElementById('roPushBtn'); if (b && typeof LOGIN_ROLE !== 'undefined' && LOGIN_ROLE === 'admin') b.style.display = ''; } showPush(); window.addEventListener('load', showPush); setInterval(showPush, 3000); })();
+async function cnxPushSheet(headers, data){
+  if (typeof LOGIN_ROLE !== 'undefined' && LOGIN_ROLE !== 'admin') { alert('Admin only.'); return; }
+  const total = data.length;
+  if (!total) { alert('No rows to push.'); return; }
+  const NL = String.fromCharCode(10);
+  const ds = data.map(r => String(r['Dispatch Date'] || '').slice(0, 10)).filter(Boolean).sort();
+  const range = ds.length ? (ds[0] + '  to  ' + ds[ds.length - 1]) : 'n/a';
+  if (!confirm('Push ' + total + ' rows (Dispatch Date ' + range + ') to the Google Sheet Sales tab?' + NL + NL + 'This REPLACES the existing data in the matching columns. Formula columns are not touched.')) return;
+  const btn = document.getElementById('roPushBtn');
+  const label = btn ? btn.textContent : '';
+  const CH = 3000;
+  let res = null;
+  try {
+    for (let off = 0; off < total; off += CH) {
+      if (btn) { btn.disabled = true; btn.textContent = 'Pushing ' + Math.min(off + CH, total) + ' / ' + total + ' ...'; }
+      const slice = data.slice(off, off + CH).map(r => headers.map(h => { const v = r[h]; return (v === undefined || v === null) ? '' : v; }));
+      const resp = await fetch('/api/push-sales-sheet', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true'},
+        body: JSON.stringify({headers: headers, rows: slice, offset: off, total: total, first: off === 0, last: (off + CH) >= total})
+      });
+      const j = await resp.json().catch(() => ({}));
+      if (!resp.ok || j.error) throw new Error(j.error || ('HTTP ' + resp.status));
+      res = j;
+    }
+    let msg = 'Done. ' + total + ' rows pushed to the Sales tab (' + (res ? res.mapped : '?') + ' columns matched).';
+    if (res && res.unmapped && res.unmapped.length) msg += NL + NL + 'Not in the sheet (skipped): ' + res.unmapped.join(', ');
+    if (res && res.warnings && res.warnings.length) msg += NL + NL + res.warnings.join(NL);
+    alert(msg);
+  } catch (e) {
+    alert('Push failed: ' + (e && e.message ? e.message : e) + NL + NL + 'The sheet may now hold partly updated data - fix the problem and push again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
 function downloadTable(headers, data, baseName, fmtType, opts){
   ({headers, data} = augmentWithDailySTR(headers, data));
   { const aug=augmentExportWithCnName(headers,data); headers=aug.headers; data=aug.rows; }
@@ -13101,6 +13141,7 @@ function downloadTable(headers, data, baseName, fmtType, opts){
   const _dInfo = (h, v) => { const m = String(v == null ? '' : v).match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null;
     return {serial: Math.round(Date.UTC(+m[1], +m[2]-1, +m[3]) / 86400000) + 25569, txt: (h === 'Month-Year') ? (_MON[+m[2]-1] + '-' + m[1].slice(2)) : (m[3] + '-' + m[2] + '-' + m[1]), csv: m[3] + '-' + m[2] + '-' + m[1]}; };
   if (opts && opts.dropCols && opts.dropCols.length) headers = headers.filter(h => opts.dropCols.indexOf(h) < 0);
+  if (fmtType === 'sheet') { cnxPushSheet(headers, data); return; }
   function downloadBlob(content, mime, filename){
     const blob = new Blob([content], {type: mime});
     const url = URL.createObjectURL(blob);
@@ -15025,6 +15066,10 @@ function _roLaunchDate(item){
 }
 
 function exportRO(fmtType){
+  if (fmtType === 'sheet') {
+    if (!roTxns) { alert('Push to Google Sheet works in the TRANSACTIONS view. Switch to TRANSACTIONS and click again.'); return; }
+    if (selectedSkuSet && selectedSkuSet.size > 0) { alert('Some SKUs are ticked, so only those rows would be pushed and the sheet data would be replaced by a part of the data. Untick all SKUs and click again.'); return; }
+  }
   if (roTxns) {
     if (!roTxns.length) { alert('No transactions to export.'); return; }
     let txns = roTxns;
@@ -40278,6 +40323,13 @@ def _start_background_threads():
 
 # Start now (covers gunicorn import). Safe + idempotent.
 _start_background_threads()
+
+# V25.78: Push to Google Sheet (needs GOOGLE_SERVICE_ACCOUNT_JSON + SALES_SHEET_ID env vars)
+try:
+    import sales_sheet_push as _ssp
+    _ssp.register(app)
+except Exception as _e:
+    print("[push-to-sheet] disabled:", _e)
 
 if __name__ == "__main__":
     if IS_DEPLOY:
