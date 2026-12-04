@@ -10347,6 +10347,7 @@ select.lg-in option{background:#fff;color:#1a1610}
 <footer><div class="fb">Cosa Nostraa</div><div class="fd">© 2026 • Developed by Team Cosa Nostraa</div></footer>
 
 </div><script>
+let LOGIN_ROLE = 'admin'; // Initialize before startup callbacks read the role.
 let _masterSkuMap = {};   // SKU.toUpperCase() → item (fast combo lookup)
 let _giftSetStoneMap = {}; // CMB Gift Set SKU -> Stone Details/Remarks
 let master = [], allCusts = [], allTypes = [], allPlatings = [],
@@ -15481,7 +15482,6 @@ function doBulkVision(){
     });
 }
 
-let LOGIN_ROLE = 'admin';
 let _loggedIn = false;
 
 // live server warmup progress in the loader (cold start par exact status dikhta hai)
