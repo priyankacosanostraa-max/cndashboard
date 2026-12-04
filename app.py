@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.77 (PAYMENTS TAB, Purchase Target TABLE 2 (New business): one row per customer - customer name once, Overdue Date shows every date on which that customer's payments become overdue this month (comma separated, earliest first), Overdue Payment = sum of all those payments; Payment Term from sheet (several terms shown comma separated); Export CSV follows. Nothing else changed)
 # Cosa Nostraa — V25.76 (PAYMENTS TAB, Purchase Target now 2 clean tables, each with Export CSV and customer-name click -> ledger: TABLE 1 Existing ageing (Rs 20L target): Customer Name, Payment Term (days), Delayed Payment (unpaid overdue from before the 1st); TABLE 2 New business (Rs 50L target): Customer Name, Payment Term (days), Overdue Payment this month + Overdue Date (invoice due date). Payment Term is taken only from the sheets (invoice Terms in the ledger, else the Terms sheet) - never guessed; blank shows a dash. Nothing else changed)
 # Cosa Nostraa — V25.75 (PAYMENTS TAB: new last table "Purchase Target" (tag Purchase only) - monthly collection target split into Existing ageing (invoices overdue before the 1st of the month, ageing-wise buckets) and New business (invoices falling due this month + this month's new bills); editable targets (default 20L + 50L = 70L), Pool / Collected / Pending / Target Left / %, customer-wise follow-up list, Export CSV. Collected = Receipt vouchers of this month applied oldest invoice first. Nothing else changed)
 # Cosa Nostraa — V25.74 (PAYMENTS TAB, Payment Age exports (top Export CSV + every bucket Export) now follow the Delayed Payments table rule: delayed days count only AFTER billing (invoice) date + payment term (invoice Terms, else customer term, else 30 days); each unpaid invoice past that date is a row (Delayed Days, Overdue Amount, Payment Term), so export totals match the Delayed Payments table. Payment Age table itself unchanged. Nothing else changed)
@@ -9306,7 +9307,7 @@ select.lg-in option{background:#fff;color:#1a1610}
       <div class="insights-title" style="font-size:1rem" id="payPurchaseTgt2Title">Purchase Target 2 — New Business</div>
       <button class="go-btn" style="width:auto;padding:6px 12px;font-size:.65rem;letter-spacing:1px;background:#2f6f3e" onclick="exportPayPurchaseTarget2()">Export CSV</button>
     </div>
-    <div style="color:var(--cn-mid);font-size:.68rem;margin-bottom:6px">Tag = Purchase. Unpaid invoices whose due date falls in this month. Overdue Date = the invoice due date. Payment Term comes from the sheet (blank = not in sheet). Click a customer to open the ledger.</div>
+    <div style="color:var(--cn-mid);font-size:.68rem;margin-bottom:6px">Tag = Purchase. Unpaid invoices whose due date falls in this month. Each customer appears once: Overdue Date(s) lists every date on which payments of that customer become overdue this month, and Overdue Payment is the sum of them. Payment Term comes from the sheet (blank = not in sheet). Click a customer to open the ledger.</div>
     <div class="filter-box" style="margin:6px 0 8px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
       <div class="fc"><label class="fl">Target (₹)</label>
         <input class="fi" id="payPurT2" value="5000000" oninput="renderPayPurchaseTarget_d()" style="min-width:140px"></div>
@@ -23939,14 +23940,20 @@ function renderPayPurchaseTarget(){
   // ---- TABLE 2
   const q2 = (document.getElementById('payPurSearch2')?.value || '').trim().toLowerCase();
   const rows2 = [];
-  all.forEach(r => (r.due_list || []).forEach(x => { if (!q2 || String(r.customer || '').toLowerCase().includes(q2)) rows2.push({customer: r.customer || '', term: Number(x[2]) || Number(r.term) || 0, date: String(x[0] || ''), amt: Number(x[1]) || 0}); }));
-  rows2.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (b.amt - a.amt));
+  all.forEach(r => {
+    if (q2 && !String(r.customer || '').toLowerCase().includes(q2)) return;
+    const dl = r.due_list || []; if (!dl.length) return;
+    const dates = Array.from(new Set(dl.map(x => String(x[0] || '')).filter(Boolean))).sort();
+    const terms = Array.from(new Set(dl.map(x => Number(x[2]) || Number(r.term) || 0).filter(t => t > 0))).sort((a, b) => a - b);
+    rows2.push({customer: r.customer || '', terms: terms, dates: dates, amt: dl.reduce((a, x) => a + (Number(x[1]) || 0), 0)});
+  });
+  rows2.sort((a, b) => (a.dates[0] < b.dates[0] ? -1 : a.dates[0] > b.dates[0] ? 1 : 0) || (b.amt - a.amt));
   const tot2 = rows2.reduce((a, r) => a + r.amt, 0);
   const b2 = rows2.map(r => '<tr class="pay-row" style="cursor:pointer" data-customer="' + escHtml(r.customer) + '"><td style="font-weight:700;color:#1a5fb4;text-decoration:underline">' + escHtml(r.customer) + '</td>'
-    + '<td style="text-align:center">' + _purTermTxt(r.term) + '</td>' + td(fmt(r.amt), 'color:#c0392b;font-weight:800') + '<td style="text-align:center;font-weight:700">' + escHtml(_purDate(r.date)) + '</td></tr>').join('');
-  h2.innerHTML = '<table class="ro" style="width:100%;min-width:600px"><thead><tr><th>Customer Name</th><th style="text-align:center">Payment Term</th><th style="text-align:right">Overdue Payment (this month)</th><th style="text-align:center">Overdue Date</th></tr></thead><tbody>'
+    + '<td style="text-align:center">' + (r.terms.length ? escHtml(r.terms.join(', ')) + ' days' : '–') + '</td>' + td(fmt(r.amt), 'color:#c0392b;font-weight:800') + '<td style="text-align:center;font-weight:700">' + escHtml(r.dates.map(_purDate).join(', ')) + '</td></tr>').join('');
+  h2.innerHTML = '<table class="ro" style="width:100%;min-width:600px"><thead><tr><th>Customer Name</th><th style="text-align:center">Payment Term</th><th style="text-align:right">Overdue Payment (this month)</th><th style="text-align:center">Overdue Date(s)</th></tr></thead><tbody>'
     + (b2 || '<tr><td colspan="4" style="text-align:center;padding:20px;color:#999">No payments falling due this month</td></tr>')
-    + '</tbody><tfoot><tr style="font-weight:800;background:var(--cn-ivory);position:sticky;bottom:0;z-index:5;box-shadow:0 -1px 0 #ccc"><td>Total (' + new Set(rows2.map(r => r.customer)).size + ' customers)</td><td></td>' + td(fmt(tot2)) + '<td></td></tr></tfoot></table>';
+    + '</tbody><tfoot><tr style="font-weight:800;background:var(--cn-ivory);position:sticky;bottom:0;z-index:5;box-shadow:0 -1px 0 #ccc"><td>Total (' + rows2.length + ' customers)</td><td></td>' + td(fmt(tot2)) + '<td></td></tr></tfoot></table>';
   _purT2Exp = rows2;
 }
 function exportPayPurchaseTarget(){
@@ -23959,9 +23966,9 @@ function exportPayPurchaseTarget(){
 function exportPayPurchaseTarget2(){
   renderPayPurchaseTarget();
   const rows = _purT2Exp; if (!rows || !rows.length) { alert('No data to export'); return; }
-  const data = rows.map(r => [r.customer, r.term > 0 ? r.term : '', Math.round(r.amt), _purDate(r.date)]);
-  data.push(['Total (' + new Set(rows.map(r => r.customer)).size + ' customers)', '', Math.round(rows.reduce((a, r) => a + r.amt, 0)), '']);
-  _dlCsv(['Customer Name', 'Payment Term (days)', 'Overdue Payment (this month)', 'Overdue Date'], data, 'purchase_target_new_business');
+  const data = rows.map(r => [r.customer, r.terms.join(', '), Math.round(r.amt), r.dates.map(_purDate).join(', ')]);
+  data.push(['Total (' + rows.length + ' customers)', '', Math.round(rows.reduce((a, r) => a + r.amt, 0)), '']);
+  _dlCsv(['Customer Name', 'Payment Term (days)', 'Overdue Payment (this month)', 'Overdue Date(s)'], data, 'purchase_target_new_business');
 }
 const renderPayPurchaseTarget_d = _debounce(() => renderPayPurchaseTarget(), 250);
 window.renderPayPurchaseTarget = renderPayPurchaseTarget; window.exportPayPurchaseTarget = exportPayPurchaseTarget; window.exportPayPurchaseTarget2 = exportPayPurchaseTarget2; window.renderPayPurchaseTarget_d = renderPayPurchaseTarget_d;
