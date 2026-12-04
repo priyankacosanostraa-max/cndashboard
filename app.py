@@ -8538,7 +8538,7 @@ select.lg-in option{background:#fff;color:#1a1610}
       <div class="ro-export">
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px" onclick="exportRO('csv')">Export CSV</button>
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="exportRO('xls')">Export Excel</button>
-        <button id="roPushBtn" class="go-btn" style="display:none;width:auto;padding:9px 14px;letter-spacing:2px;background:#0b8043;color:#fff" onclick="exportRO('sheet')" title="Transactions view only - replaces the data in the Google Sheet Sales tab">Push to Google Sheet</button>
+        <button id="roPushBtn" class="go-btn" style="display:none;width:auto;padding:9px 14px;letter-spacing:2px;background:#0b8043;color:#fff" onclick="beginSalesSheetPush()" title="Password required. Transactions view only - replaces the data in the Google Sheet Sales tab">Push to Google Sheet</button>
       </div>
     </div>
     <div class="ro-wrap">
@@ -13096,14 +13096,54 @@ function augmentWithDailySTR(headers, data){
 
 /* V25.78: Push to Google Sheet - same rows as Export Excel, sent in chunks to /api/push-sales-sheet */
 (function(){ function showPush(){ var b = document.getElementById('roPushBtn'); if (b && typeof LOGIN_ROLE !== 'undefined' && LOGIN_ROLE === 'admin') b.style.display = ''; } showPush(); window.addEventListener('load', showPush); setInterval(showPush, 3000); })();
-async function cnxPushSheet(headers, data){
+function askSalesPushPassword(){
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.style.cssText = 'border:1px solid #d6be7a;border-radius:16px;padding:26px;max-width:380px;width:calc(100% - 40px);background:#fffaf0;color:#241c0a;box-shadow:0 20px 60px #0005';
+    dialog.innerHTML = '<form method="dialog"><h3 style="margin-top:0">Push to Google Sheet</h3><label for="salesPushPassword">Enter sheet-push password</label><input id="salesPushPassword" name="password" type="password" autocomplete="off" required style="box-sizing:border-box;width:100%;margin:14px 0 20px;padding:12px;border:1px solid #bba76b;border-radius:8px"><div style="display:flex;gap:12px;justify-content:flex-end"><button type="button" data-cancel>Cancel</button><button type="submit">Continue</button></div></form>';
+    const input = dialog.querySelector('input');
+    let finished = false;
+    function finish(value){
+      if (finished) return;
+      finished = true;
+      input.value = '';
+      dialog.close(); dialog.remove(); resolve(value);
+    }
+    dialog.querySelector('form').addEventListener('submit', e => { e.preventDefault(); finish(input.value); });
+    dialog.querySelector('[data-cancel]').addEventListener('click', () => finish(null));
+    dialog.addEventListener('cancel', e => { e.preventDefault(); finish(null); });
+    document.body.appendChild(dialog); dialog.showModal(); input.focus();
+  });
+}
+async function beginSalesSheetPush(){
+  if (LOGIN_ROLE !== 'admin') { alert('Admin only.'); return; }
+  const btn = document.getElementById('roPushBtn');
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const password = await askSalesPushPassword();
+    if (password === null) return;
+    const response = await fetch('/api/verify-sales-push-password', {
+      method:'POST', headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'true'},
+      body:JSON.stringify({push_password:password})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Password verification failed.');
+    await exportRO('sheet', password);
+  } catch(e) {
+    alert(e && e.message ? e.message : 'Could not verify the sheet-push password.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function cnxPushSheet(headers, data, pushPassword){
   if (typeof LOGIN_ROLE !== 'undefined' && LOGIN_ROLE !== 'admin') { alert('Admin only.'); return; }
   const total = data.length;
   if (!total) { alert('No rows to push.'); return; }
   const NL = String.fromCharCode(10);
   const ds = data.map(r => String(r['Dispatch Date'] || '').slice(0, 10)).filter(Boolean).sort();
   const range = ds.length ? (ds[0] + '  to  ' + ds[ds.length - 1]) : 'n/a';
-  if (!confirm('Push ' + total + ' rows (Dispatch Date ' + range + ') to the Google Sheet Sales tab?' + NL + NL + 'This REPLACES the existing data in the matching columns. Formula columns are not touched.')) return;
+  if (!confirm('Push ' + total + ' rows (Dispatch Date ' + range + ') to the Google Sheet Sales tab?' + NL + NL + 'This REPLACES the existing data in the matching columns. AT month-year is rebuilt from Dispatch Date; other array formulas are preserved.')) return;
   const btn = document.getElementById('roPushBtn');
   const label = btn ? btn.textContent : '';
   const CH = 3000;
@@ -13115,7 +13155,7 @@ async function cnxPushSheet(headers, data){
       const resp = await fetch('/api/push-sales-sheet', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true'},
-        body: JSON.stringify({headers: headers, rows: slice, offset: off, total: total, first: off === 0, last: (off + CH) >= total})
+        body: JSON.stringify({headers: headers, rows: slice, offset: off, total: total, first: off === 0, last: (off + CH) >= total, push_password: pushPassword})
       });
       const j = await resp.json().catch(() => ({}));
       if (!resp.ok || j.error) throw new Error(j.error || ('HTTP ' + resp.status));
@@ -13142,7 +13182,7 @@ function downloadTable(headers, data, baseName, fmtType, opts){
   const _dInfo = (h, v) => { const m = String(v == null ? '' : v).match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null;
     return {serial: Math.round(Date.UTC(+m[1], +m[2]-1, +m[3]) / 86400000) + 25569, txt: (h === 'Month-Year') ? (_MON[+m[2]-1] + '-' + m[1].slice(2)) : (m[3] + '-' + m[2] + '-' + m[1]), csv: m[3] + '-' + m[2] + '-' + m[1]}; };
   if (opts && opts.dropCols && opts.dropCols.length) headers = headers.filter(h => opts.dropCols.indexOf(h) < 0);
-  if (fmtType === 'sheet') { cnxPushSheet(headers, data); return; }
+  if (fmtType === 'sheet') { return cnxPushSheet(headers, data, opts && opts.pushPassword); }
   function downloadBlob(content, mime, filename){
     const blob = new Blob([content], {type: mime});
     const url = URL.createObjectURL(blob);
@@ -15066,7 +15106,7 @@ function _roLaunchDate(item){
   return first;
 }
 
-function exportRO(fmtType){
+function exportRO(fmtType, pushPassword){
   if (fmtType === 'sheet') {
     if (!roTxns) { alert('Push to Google Sheet works in the TRANSACTIONS view. Switch to TRANSACTIONS and click again.'); return; }
     if (selectedSkuSet && selectedSkuSet.size > 0) { alert('Some SKUs are ticked, so only those rows would be pushed and the sheet data would be replaced by a part of the data. Untick all SKUs and click again.'); return; }
@@ -15190,8 +15230,7 @@ function exportRO(fmtType){
     });
     /* Month-Year = text Nov-26 (non-breaking hyphen U+2011) so Google Sheets / Excel never turn it into 26-Nov on paste */
     data.forEach(r => { const d0 = _roAnyDate(r['Dispatch Date']); const m0 = d0 && d0.match(/^(\d{4})-(\d{2})/); r['Month-Year'] = m0 ? (['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m0[2]-1] + '\u2011' + m0[1].slice(2)) : ''; });
-    downloadTable(headers, data, 'repeat_orders_transactions', fmtType, {dateCols:{'Dispatch Date':'dd\\-mm\\-yyyy','Launch Date':'dd\\-mm\\-yyyy'}});
-    return;
+    return downloadTable(headers, data, 'repeat_orders_transactions', fmtType, {pushPassword, dateCols:{'Dispatch Date':'dd\\-mm\\-yyyy','Launch Date':'dd\\-mm\\-yyyy'}});
   }
 
   let rows = ((_cfActive && roColFiltered && roColFilteredBase === roFiltered) ? roColFiltered : roFiltered) || []; // V24.77: column filters bhi export me
