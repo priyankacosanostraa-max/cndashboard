@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.79 (MENU: tabs grouped department-wise into collapsible groups - SKU Info (SKU Finder + SKU Details), Sales & Orders, Website & Returns, Target & Pricing, Production & Stock, Collections & Seasonal, Operations & Insights; Refresh, Home, Payments and Help stay as single items. Search opens matching groups, role hiding respected, active tab group opens automatically. Nothing else changed)
 # Cosa Nostraa — V25.78 (REPEAT ORDERS > TRANSACTIONS: new admin-only "Push to Google Sheet" button - sends the same rows as Export Excel straight into the Sales tab of the Inventory Health sheet (columns matched by header name, formula columns untouched, dates as real dates). Nothing else changed)
 # Cosa Nostraa — V25.77 (PAYMENTS TAB, Purchase Target TABLE 2 (New business): one row per customer - customer name once, Overdue Date shows every date on which that customer's payments become overdue this month (comma separated, earliest first), Overdue Payment = sum of all those payments; Payment Term from sheet (several terms shown comma separated); Export CSV follows. Nothing else changed)
 # Cosa Nostraa — V25.76 (PAYMENTS TAB, Purchase Target now 2 clean tables, each with Export CSV and customer-name click -> ledger: TABLE 1 Existing ageing (Rs 20L target): Customer Name, Payment Term (days), Delayed Payment (unpaid overdue from before the 1st); TABLE 2 New business (Rs 50L target): Customer Name, Payment Term (days), Overdue Payment this month + Overdue Date (invoice due date). Payment Term is taken only from the sheets (invoice Terms in the ledger, else the Terms sheet) - never guessed; blank shows a dash. Nothing else changed)
@@ -8047,6 +8048,20 @@ table.ro thead,table.ops-table thead,table.crr-table thead{position:relative;z-i
 .cnx-refresh-btn:disabled{opacity:.7;cursor:wait}
 .cnx-refresh-btn.spin svg{animation:cnxRefSpin .8s linear infinite}
 @keyframes cnxRefSpin{to{transform:rotate(360deg)}}
+
+/* Menu department groups */
+#navMenu .cn-menu-group{flex:0 0 auto;width:100%;margin:6px 0}
+#navMenu .cn-menu-group[hidden]{display:none!important}
+#navMenu .cn-menu-group-head{display:flex;align-items:center;gap:11px;width:100%;min-height:52px;padding:8px 10px;border:1px solid rgba(123,91,33,.12);border-radius:14px;background:rgba(255,255,255,.6);color:#3d3427;font-family:inherit;font-size:11px;font-weight:900;letter-spacing:.7px;text-align:left;cursor:pointer;transition:background .24s,transform .24s}
+#navMenu .cn-menu-group-head:hover{background:var(--cnx-gold-soft);transform:translateX(3px)}
+#navMenu .cn-menu-group-head .cn-menu-icon{margin-top:0}
+#navMenu .cn-menu-group-name{flex:1;min-width:0}
+#navMenu .cn-menu-group-count{padding:2px 7px;border-radius:999px;background:#8a611b;color:#fff;font-size:8px;font-weight:900;letter-spacing:0}
+#navMenu .cn-menu-group-chev{width:16px;height:16px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+#navMenu .cn-group-open>.cn-menu-group-head{background:linear-gradient(90deg,rgba(235,204,130,.38),rgba(255,255,255,.3));border-color:rgba(154,109,27,.25)}
+#navMenu .cn-group-open>.cn-menu-group-head .cn-menu-group-chev{transform:rotate(180deg)}
+#navMenu .cn-menu-group-body{display:none;margin:4px 0 4px 24px;padding-left:8px;border-left:2px solid rgba(154,109,27,.25)}
+#navMenu .cn-group-open>.cn-menu-group-body{display:block}
 </style></head><body data-tab="home">
 
 <canvas id="pcanvas"></canvas>
@@ -8287,35 +8302,70 @@ select.lg-in option{background:#fff;color:#1a1610}
   <div class="cn-menu-no-results" id="menuNoResults">No matching tab found.</div>
   <button class="menu-item" id="mRefresh" data-menu-search="refresh hard refresh reload" onclick="cnxHardRefresh()" title="Hard refresh (same as Ctrl + Shift + R)"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></span><span>Refresh</span></button>
   <button class="menu-item" id="m1" onclick="showTab('home')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5M9.5 20v-6h5v6"/></svg></span><span>Home</span></button>
-  <button class="menu-item" id="m2" onclick="showTab('matrix')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V4h4v16M16 20v-7h4v7M3 20h18"/></svg></span><span>Overall Details</span></button>
-  <button class="menu-item" id="m3" onclick="showTab('repeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m17 3 4 4-4 4M21 7H7a4 4 0 0 0-4 4v1M7 21l-4-4 4-4M3 17h14a4 4 0 0 0 4-4v-1"/></svg></span><span>Repeat Orders</span></button>
-  <button class="menu-item" id="m37" onclick="showTab('consumerrepeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5S14 15.5 14.5 19M12.5 19c.4-2.8 2.1-4.6 4.6-4.6 2.2 0 3.7 1.4 4.4 4.1"/><path d="m16 3 2 2-2 2M18 5h-4"/></svg></span><span>Repeat Customers</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#8a611b;color:#fff;font-size:7px;font-weight:900">1Y</span></button>
-  <button class="menu-item" id="m4" onclick="showTab('finder')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 8h5M8 11h3"/></svg></span><span>SKU Finder</span></button>
-  <button class="menu-item" id="m5" onclick="showTab('skudetails')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span>SKU Details</span></button>
-  <button class="menu-item" id="m34" onclick="showTab('returns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 5 5v2"/><path d="M15 5h4v4"/></svg></span><span>Returns</span></button>
-  <button class="menu-item" id="m35" onclick="showTab('webreturns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="m15 17 2 2 4-5"/></svg></span><span>Website Returns</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#1d6f42;color:#fff;font-size:7px;font-weight:900">LIVE</span></button>
-  <button class="menu-item" id="m36" onclick="showTab('weboos')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M16 4v5M13.5 6.5H18.5"/></svg></span><span>Website OOS Audit</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#b3261e;color:#fff;font-size:7px;font-weight:900">LIVE</span></button>
-  <button class="menu-item" id="m10" onclick="showTab('target')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span>Target</span></button>
-  <button class="menu-item" id="m12" onclick="showTab('discount')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m4 20 16-16M7 4h.01M17 20h.01"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/></svg></span><span>Discount Leakage</span></button>
-  <button class="menu-item" id="m13" onclick="showTab('production')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 20V9l6 3V8l6 4V6l6 4v10Z"/><path d="M7 20v-3h3v3M15 16h2M15 19h2"/></svg></span><span>Production</span></button>
-  <button class="menu-item" id="m38" onclick="showTab('wipreceive')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM4 8l2-4h12l2 4"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/></svg></span><span>WIP Receive</span></button>
-  <button class="menu-item" id="m39" onclick="showTab('ramyana')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M9 5v14"/></svg></span><span>Ramayana</span></button>
-  <button class="menu-item" id="m40" onclick="showTab('webtop50')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span>Website Best Sellers</span></button>
-  <button class="menu-item" id="m16" onclick="showTab('atrisk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-7 7-7 2 0 4 .8 5.2 2M18 15v3M18 21h.01"/></svg></span><span>At-Risk Customers</span></button>
-  <button class="menu-item" id="m18" onclick="showTab('taxon')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg></span><span>Taxon Details</span></button>
-  <button class="menu-item" id="m20" onclick="showTab('rakhi')"><span class="cn-menu-icon cn-rakhi-icon"></span><span>Rakhi</span></button>
-  <button class="menu-item" id="m31" onclick="showTab('salescomparison')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V5h4v15M16 20v-6h4v6M3 20h18"/><path d="m5 8 5-4 4 3 5-5"/></svg></span><span>Sales Comparison</span></button>
-  <button class="menu-item" id="m21" onclick="showTab('bulk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4Z"/><path d="M4 7v10l8 4 8-4V7M12 11v10"/></svg></span><span>Bulk</span></button>
-  <button class="menu-item" id="m22" onclick="showTab('oos')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M6 9V5h12v10M6 15v4h8"/><path d="M9 8h6"/></svg></span><span>OOS</span></button>
-  <button class="menu-item" id="m23" onclick="showTab('repeatplanner')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h3"/><path d="m17 14 2 2 3-4"/></svg></span><span>Auto Repeat Planner</span></button>
-  <button class="menu-item" id="m24" onclick="showTab('comborisk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 12h7v7h-7zM13 5h7M4 15h7"/><path d="M16.5 7.5h.01"/></svg></span><span>Combo Production Risk</span></button>
-  <button class="menu-item" id="m32" onclick="showTab('operations')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 6V3h8v3M8 11h8M8 15h5"/><circle cx="18" cy="15" r="2"/></svg></span><span>Operations</span></button>
-  <button class="menu-item" id="m25" onclick="showTab('smartops')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><span>Smart Alerts &amp; Ageing</span></button>
-  <button class="menu-item" id="m26" onclick="showTab('opportunity')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M14 4c3-1 5-1 7-1 0 2 0 4-1 7l-6 6-6-6Z"/><path d="m8 10-4 1-1 4 5 1M14 16l-1 5-4-1-1-4M15 9h.01"/></svg></span><span>SKU Opportunity Score</span></button>
-  <button class="menu-item" id="m27" onclick="showTab('salesanomaly')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 15l4-4 3 2 5-6M16 7h3v3"/></svg></span><span>Sales Anomaly</span></button>
-  <button class="menu-item" id="m28" onclick="showTab('concentration')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/></svg></span><span>Sales Concentration</span></button>
-  <button class="menu-item" id="m29" onclick="showTab('demandpatterns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 6 4 9-4s6 4 9-4M3 20h18"/></svg></span><span>Demand Patterns</span></button>
-  <button class="menu-item" id="m30" onclick="showTab('ooslost')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 8l4 4 3-2 5 6"/><path d="M16 16h3v-3"/></svg></span><span>OOS Lost Sales</span></button>
+  <div class="cn-menu-group" id="g_sku" data-group-name="sku info">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_sku')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><span class="cn-menu-group-name">SKU Info</span><span class="cn-menu-group-count">2</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m4" onclick="showTab('finder')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 8h5M8 11h3"/></svg></span><span>SKU Finder</span></button>
+    <button class="menu-item" id="m5" onclick="showTab('skudetails')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span>SKU Details</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_sales" data-group-name="sales & orders">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_sales')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V4h4v16M16 20v-7h4v7M3 20h18"/></svg></span><span class="cn-menu-group-name">Sales &amp; Orders</span><span class="cn-menu-group-count">9</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m2" onclick="showTab('matrix')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V4h4v16M16 20v-7h4v7M3 20h18"/></svg></span><span>Overall Details</span></button>
+    <button class="menu-item" id="m3" onclick="showTab('repeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m17 3 4 4-4 4M21 7H7a4 4 0 0 0-4 4v1M7 21l-4-4 4-4M3 17h14a4 4 0 0 0 4-4v-1"/></svg></span><span>Repeat Orders</span></button>
+    <button class="menu-item" id="m37" onclick="showTab('consumerrepeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5S14 15.5 14.5 19M12.5 19c.4-2.8 2.1-4.6 4.6-4.6 2.2 0 3.7 1.4 4.4 4.1"/><path d="m16 3 2 2-2 2M18 5h-4"/></svg></span><span>Repeat Customers</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#8a611b;color:#fff;font-size:7px;font-weight:900">1Y</span></button>
+    <button class="menu-item" id="m31" onclick="showTab('salescomparison')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V5h4v15M16 20v-6h4v6M3 20h18"/><path d="m5 8 5-4 4 3 5-5"/></svg></span><span>Sales Comparison</span></button>
+    <button class="menu-item" id="m27" onclick="showTab('salesanomaly')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 15l4-4 3 2 5-6M16 7h3v3"/></svg></span><span>Sales Anomaly</span></button>
+    <button class="menu-item" id="m28" onclick="showTab('concentration')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/></svg></span><span>Sales Concentration</span></button>
+    <button class="menu-item" id="m29" onclick="showTab('demandpatterns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 6 4 9-4s6 4 9-4M3 20h18"/></svg></span><span>Demand Patterns</span></button>
+    <button class="menu-item" id="m16" onclick="showTab('atrisk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-7 7-7 2 0 4 .8 5.2 2M18 15v3M18 21h.01"/></svg></span><span>At-Risk Customers</span></button>
+    <button class="menu-item" id="m18" onclick="showTab('taxon')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg></span><span>Taxon Details</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_web" data-group-name="website & returns">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_web')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 9h16M8 13h5"/></svg></span><span class="cn-menu-group-name">Website &amp; Returns</span><span class="cn-menu-group-count">4</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m40" onclick="showTab('webtop50')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span>Website Best Sellers</span></button>
+    <button class="menu-item" id="m35" onclick="showTab('webreturns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="m15 17 2 2 4-5"/></svg></span><span>Website Returns</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#1d6f42;color:#fff;font-size:7px;font-weight:900">LIVE</span></button>
+    <button class="menu-item" id="m36" onclick="showTab('weboos')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M16 4v5M13.5 6.5H18.5"/></svg></span><span>Website OOS Audit</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#b3261e;color:#fff;font-size:7px;font-weight:900">LIVE</span></button>
+    <button class="menu-item" id="m34" onclick="showTab('returns')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 5 5v2"/><path d="M15 5h4v4"/></svg></span><span>Returns</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_target" data-group-name="target & pricing">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_target')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="cn-menu-group-name">Target &amp; Pricing</span><span class="cn-menu-group-count">3</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m10" onclick="showTab('target')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span>Target</span></button>
+    <button class="menu-item" id="m12" onclick="showTab('discount')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m4 20 16-16M7 4h.01M17 20h.01"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/></svg></span><span>Discount Leakage</span></button>
+    <button class="menu-item" id="m21" onclick="showTab('bulk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4Z"/><path d="M4 7v10l8 4 8-4V7M12 11v10"/></svg></span><span>Bulk</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_prod" data-group-name="production & stock">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_prod')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 20V9l6 3V8l6 4V6l6 4v10Z"/><path d="M7 20v-3h3v3"/></svg></span><span class="cn-menu-group-name">Production &amp; Stock</span><span class="cn-menu-group-count">6</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m13" onclick="showTab('production')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 20V9l6 3V8l6 4V6l6 4v10Z"/><path d="M7 20v-3h3v3M15 16h2M15 19h2"/></svg></span><span>Production</span></button>
+    <button class="menu-item" id="m38" onclick="showTab('wipreceive')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM4 8l2-4h12l2 4"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/></svg></span><span>WIP Receive</span></button>
+    <button class="menu-item" id="m22" onclick="showTab('oos')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M6 9V5h12v10M6 15v4h8"/><path d="M9 8h6"/></svg></span><span>OOS</span></button>
+    <button class="menu-item" id="m23" onclick="showTab('repeatplanner')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h3"/><path d="m17 14 2 2 3-4"/></svg></span><span>Auto Repeat Planner</span></button>
+    <button class="menu-item" id="m24" onclick="showTab('comborisk')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 12h7v7h-7zM13 5h7M4 15h7"/><path d="M16.5 7.5h.01"/></svg></span><span>Combo Production Risk</span></button>
+    <button class="menu-item" id="m30" onclick="showTab('ooslost')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 8l4 4 3-2 5 6"/><path d="M16 16h3v-3"/></svg></span><span>OOS Lost Sales</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_camp" data-group-name="collections & seasonal">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_camp')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M9 5v14"/></svg></span><span class="cn-menu-group-name">Collections &amp; Seasonal</span><span class="cn-menu-group-count">2</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m39" onclick="showTab('ramyana')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M9 5v14"/></svg></span><span>Ramayana</span></button>
+    <button class="menu-item" id="m20" onclick="showTab('rakhi')"><span class="cn-menu-icon cn-rakhi-icon"></span><span>Rakhi</span></button>
+    </div>
+  </div>
+  <div class="cn-menu-group" id="g_ops" data-group-name="operations & insights">
+    <button type="button" class="cn-menu-group-head" aria-expanded="false" onclick="cnxToggleMenuGroup('g_ops')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 6V3h8v3M8 11h8M8 15h5"/></svg></span><span class="cn-menu-group-name">Operations &amp; Insights</span><span class="cn-menu-group-count">3</span><svg class="cn-menu-group-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="cn-menu-group-body">
+    <button class="menu-item" id="m32" onclick="showTab('operations')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 6V3h8v3M8 11h8M8 15h5"/><circle cx="18" cy="15" r="2"/></svg></span><span>Operations</span></button>
+    <button class="menu-item" id="m25" onclick="showTab('smartops')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><span>Smart Alerts &amp; Ageing</span></button>
+    <button class="menu-item" id="m26" onclick="showTab('opportunity')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M14 4c3-1 5-1 7-1 0 2 0 4-1 7l-6 6-6-6Z"/><path d="m8 10-4 1-1 4 5 1M14 16l-1 5-4-1-1-4M15 9h.01"/></svg></span><span>SKU Opportunity Score</span></button>
+    </div>
+  </div>
   <button class="menu-item" id="m17" onclick="showTab('payments')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg></span><span>Payments</span></button>
   <button class="menu-item" id="m11" onclick="showTab('help')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.3-1.5 3M12 18h.01"/></svg></span><span>Help</span></button>
 </div>
@@ -28181,6 +28231,57 @@ document.addEventListener('click',function(ev){
   run();
 })();
 
+
+/* ===== MENU DEPARTMENT GROUPS (accordion) ===== */
+function cnxMenuGroupSet(g, open){
+  g.classList.toggle('cn-group-open', !!open);
+  const h = g.querySelector('.cn-menu-group-head');
+  if (h) h.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function cnxToggleMenuGroup(id){
+  const g = document.getElementById(id);
+  if (!g) return;
+  cnxMenuGroupSet(g, !g.classList.contains('cn-group-open'));
+}
+window.cnxToggleMenuGroup = cnxToggleMenuGroup;
+let _cnxMenuLastQ = '';
+function cnxMenuSyncGroups(openActive){
+  const q = String(document.getElementById('menuTabSearch')?.value || '').trim();
+  const cleared = !q && _cnxMenuLastQ;
+  _cnxMenuLastQ = q;
+  document.querySelectorAll('#navMenu .cn-menu-group').forEach(g => {
+    const vis = Array.from(g.querySelectorAll('.menu-item')).filter(i => !i.hidden && i.style.display !== 'none');
+    g.hidden = vis.length === 0;
+    const cnt = g.querySelector('.cn-menu-group-count');
+    if (cnt) cnt.textContent = vis.length;
+    if (q) cnxMenuGroupSet(g, vis.length > 0);
+    else if (cleared) cnxMenuGroupSet(g, false);
+    if (!q && openActive && g.querySelector('.menu-item.active')) cnxMenuGroupSet(g, true);
+  });
+  const total = Array.from(document.querySelectorAll('#navMenu .menu-item')).filter(i => !i.hidden && i.style.display !== 'none').length;
+  const empty = document.getElementById('menuNoResults');
+  if (empty) empty.style.display = total ? 'none' : 'block';
+}
+const __origFilterMenuTabs = filterMenuTabs;
+filterMenuTabs = function(value){
+  __origFilterMenuTabs(value);
+  const q = String(value || '').trim().toLowerCase();
+  if (q) {
+    document.querySelectorAll('#navMenu .cn-menu-group').forEach(g => {
+      if (String(g.dataset.groupName || '').includes(q)) {
+        g.querySelectorAll('.menu-item').forEach(i => { if (_menuTabAllowedForRole(i)) i.hidden = false; });
+      }
+    });
+  }
+  cnxMenuSyncGroups(false);
+};
+const __origShowTabGroups = showTab;
+showTab = function(t){
+  const r = __origShowTabGroups.apply(this, arguments);
+  try { cnxMenuSyncGroups(true); } catch(e) { console.error(e); }
+  return r;
+};
+document.addEventListener('DOMContentLoaded', () => { try { cnxMenuSyncGroups(true); } catch(e) {} });
 </script>
 
 </body></html>"""
