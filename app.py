@@ -1,4 +1,6 @@
+# Cosa Nostraa — V25.80 (MOBILE: dashboard now has a phone layout - single/2-column grids, bigger tap targets, 16px inputs (no iOS zoom), scrollable tables, filter dropdowns open as a top sheet, compact app bar; lite mode on phones (no animations / blur, lazy images, content-visibility, smaller table render caps) so it loads and scrolls light. Desktop layout unchanged)
 # Cosa Nostraa — V25.79 (MENU: tabs grouped department-wise into collapsible groups - SKU Info (SKU Finder + SKU Details), Sales & Orders, Website & Returns, Target & Pricing, Production & Stock, Collections & Seasonal, Operations & Insights; Refresh, Home, Payments and Help stay as single items. Search opens matching groups, role hiding respected, active tab group opens automatically. Nothing else changed)
+# Cosa Nostraa — V25.79 (REPEAT ORDERS TAB: the "SKU / CN Name Search + Tick" filter (search box, Select Visible / Clear, tick list) is removed. Every other top filter - Type, Channel, ECom, SOR, Taxon / Category, Pack Details, Customer Name, Online / Offline (SOR) - is now a dropdown with a search box and multi-select (Select Visible / Clear), like Collection Story. Customer Name now accepts several customers at once. Reset also clears Channel / ECom / SOR. Paste SKUs, Upload File, Search SKU / CN Name, dates, Collection Story, column filters, exports: unchanged)
 # Cosa Nostraa — V25.78 (REPEAT ORDERS > TRANSACTIONS: new admin-only "Push to Google Sheet" button - sends the same rows as Export Excel straight into the Sales tab of the Inventory Health sheet (columns matched by header name, formula columns untouched, dates as real dates). Nothing else changed)
 # Cosa Nostraa — V25.77 (PAYMENTS TAB, Purchase Target TABLE 2 (New business): one row per customer - customer name once, Overdue Date shows every date on which that customer's payments become overdue this month (comma separated, earliest first), Overdue Payment = sum of all those payments; Payment Term from sheet (several terms shown comma separated); Export CSV follows. Nothing else changed)
 # Cosa Nostraa — V25.76 (PAYMENTS TAB, Purchase Target now 2 clean tables, each with Export CSV and customer-name click -> ledger: TABLE 1 Existing ageing (Rs 20L target): Customer Name, Payment Term (days), Delayed Payment (unpaid overdue from before the 1st); TABLE 2 New business (Rs 50L target): Customer Name, Payment Term (days), Overdue Payment this month + Overdue Date (invoice due date). Payment Term is taken only from the sheets (invoice Terms in the ledger, else the Terms sheet) - never guessed; blank shows a dash. Nothing else changed)
@@ -5517,7 +5519,23 @@ def vision_search(img_bytes, inventory, top_k=10, more_k=0):
 
 # ── HTML ─────────────────────────────────────────────────────
 HTML = r"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="UTF-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#faf8f4">
+<script>
+(function(){
+  try{
+    var mq = window.matchMedia('(max-width: 760px)');
+    function set(){ window.CNX_MOBILE = !!mq.matches; document.documentElement.classList.toggle('cnx-mobile', !!mq.matches); }
+    set();
+    if (mq.addEventListener) mq.addEventListener('change', set); else if (mq.addListener) mq.addListener(set);
+    document.addEventListener('DOMContentLoaded', function(){
+      var t = null;
+      function lazy(){ t = null; if (!window.CNX_MOBILE) return; document.querySelectorAll('.wrap img:not([loading])').forEach(function(i){ i.loading = 'lazy'; i.decoding = 'async'; }); }
+      var w = document.querySelector('.wrap'); if (!w || !window.MutationObserver) return;
+      new MutationObserver(function(){ if (!t) t = setTimeout(lazy, 500); }).observe(w, {childList:true, subtree:true});
+    });
+  }catch(e){}
+})();
+</script>
 <title>Cosa Nostraa — Live Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Playfair+Display:wght@600;800;900&family=Space+Grotesk:wght@500;700&family=Inter:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -5793,6 +5811,7 @@ table.ro td.red{color:#dc2626}
 .cs-dd-actions{display:flex;gap:8px;margin:8px 0}
 .cs-dd-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}
 .cs-dd-list .type-opt{width:100%;box-sizing:border-box}
+.ms-dd .cs-dd-btn:disabled{opacity:.55;cursor:not-allowed}
 .type-checks{display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow:auto;padding:8px;background:#ffffff;border:1px solid #d8dee9;border-radius:8px}
 .type-opt{display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #eef2f7;border-radius:8px;background:#fbfdff;font-size:11px;color:#111827;cursor:pointer;font-weight:600}
 .type-opt:hover{background:#f3f6fb}
@@ -8062,6 +8081,72 @@ table.ro thead,table.ops-table thead,table.crr-table thead{position:relative;z-i
 #navMenu .cn-group-open>.cn-menu-group-head .cn-menu-group-chev{transform:rotate(180deg)}
 #navMenu .cn-menu-group-body{display:none;margin:4px 0 4px 24px;padding-left:8px;border-left:2px solid rgba(154,109,27,.25)}
 #navMenu .cn-group-open>.cn-menu-group-body{display:block}
+
+/* ════════ V25.80 MOBILE LAYOUT (phones) — desktop untouched ════════ */
+@media (max-width:760px){
+  html,body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%}
+  .wrap{padding:0 10px!important}
+  img,canvas,video{max-width:100%}
+  .app-bar{padding:0 10px!important;gap:8px!important}
+  .app-bar-brand{font-size:14px!important}
+  .app-bar-actions{gap:6px!important}
+  .app-chip{padding:7px 10px!important;font-size:10px!important}
+  #navMenu{width:100vw!important;max-width:100vw!important}
+  .hero{padding:26px 12px 22px!important}
+  .hero h1,.matrix-page-title h1{font-size:24px!important;line-height:1.15!important}
+  /* grids */
+  .kpis,.cnx-kpis,.crr-kpis,.ops-page .ops-kpis,.rkh-rev-kpis,.rel-compare-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+  .kpi,.cnx-kpi,.crr-kpi{min-height:0!important;padding:12px!important}
+  .kpi-v,.cnx-kpi-v{font-size:19px!important}
+  .kpi-t{font-size:9px!important}
+  .fg,.ops-page .ops-filters{grid-template-columns:1fr!important;gap:10px!important}
+  .fg .fc,.fg .fc[style*="span"]{grid-column:auto!important}
+  .ops-page .ops-filters .op-paste,.ops-page .ops-filters .ry-chk{grid-column:auto!important}
+  .grid{grid-template-columns:1fr!important;gap:12px!important}
+  .home-top-grid,.yoy-grid,.cnx-main-grid,.cnx-bottom-grid,.crr-two{grid-template-columns:1fr!important}
+  .filter-box{padding:12px!important;border-radius:14px!important}
+  /* tap targets + no iOS zoom on focus */
+  .fi,.fs,input[type=text],input[type=search],input[type=date],input[type=number],select,textarea{font-size:16px!important;min-height:42px}
+  .go-btn,.mini-btn,.details-btn,.sync-btn,.cs-dd-btn{min-height:40px}
+  .type-opt,.sku-opt{padding:9px 10px!important;font-size:13px!important}
+  .type-opt input,.sku-opt input{width:20px!important;height:20px!important}
+  .type-checks,.sku-checklist{max-height:170px}
+  .sku-checklist{grid-template-columns:1fr 1fr!important}
+  /* dropdown panels = sheet near top of screen, always fully visible */
+  .cs-dd-panel{position:fixed!important;left:8px!important;right:8px!important;top:64px!important;bottom:auto!important;width:auto!important;min-width:0!important;max-height:68vh;overflow:auto;z-index:2000!important}
+  .cs-dd-list{max-height:42vh!important}
+  .sd-search-results{max-height:55vh}
+  /* tools / exports */
+  .ro-tools{flex-direction:column;align-items:stretch!important}
+  .ro-export{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+  .ro-export .go-btn,.ro-tools .go-btn{width:100%!important}
+  .ro-col-filters{gap:8px!important}
+  .ro-col-filters .cf-group{min-width:118px!important}
+  .ro-col-filters .cf-group select,.ro-col-filters .cf-group input{font-size:14px!important;min-height:36px;padding:6px!important}
+  /* tables scroll sideways inside their own box */
+  .ro-table-wrap,.ops-table-wrap,.crr-table-wrap,.rel-compare-chart{overflow:auto!important;-webkit-overflow-scrolling:touch;max-width:100%;border-radius:12px!important}
+  .ro-table-wrap{max-height:70vh}
+  .wrap :not(.ro-table-wrap):not(.ops-table-wrap):not(.crr-table-wrap):not(.rel-compare-chart)>table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.ro th,table.ro td,.ops-table th,.ops-table td{padding:7px 6px!important;font-size:11px!important}
+  .ro-thumb-lg,.ops-page .ops-photo,.ops-page .ops-photo-ph{width:46px!important;height:46px!important;min-width:46px!important}
+  .tno-data{padding:18px 8px}
+  /* big cards that overflow */
+  .ai-cards{grid-template-columns:1fr!important}
+  .crr-hero{align-items:flex-start}
+  .crr-title{font-size:22px!important}
+  [style*="min-width:3"],[style*="min-width: 3"]{min-width:0!important}
+}
+@media (max-width:420px){
+  .kpis,.cnx-kpis,.crr-kpis,.ops-page .ops-kpis{grid-template-columns:1fr 1fr!important}
+  .kpi-v,.cnx-kpi-v{font-size:17px!important}
+  .app-bar-sub{display:none}
+}
+/* lite mode on phones: load + scroll light */
+html.cnx-mobile *,html.cnx-mobile *::before,html.cnx-mobile *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.cnx-mobile .app-bar,html.cnx-mobile .nav-menu,html.cnx-mobile #navMenu,html.cnx-mobile .cs-dd-panel,html.cnx-mobile .card,html.cnx-mobile .kpi,html.cnx-mobile .cnx-kpi,html.cnx-mobile .cnx-panel,html.cnx-mobile .filter-box{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.cnx-mobile .kpi,html.cnx-mobile .cnx-kpi,html.cnx-mobile .cnx-panel,html.cnx-mobile .card,html.cnx-mobile .home-card,html.cnx-mobile .ro-table-wrap{box-shadow:0 2px 8px rgba(86,64,24,.08)!important}
+html.cnx-mobile .grid>*{content-visibility:auto;contain-intrinsic-size:auto 320px}
+html.cnx-mobile .cnx-ring,html.cnx-mobile canvas.cnx-bg,html.cnx-mobile .lg-plane{display:none!important}
 </style></head><body data-tab="home">
 
 <canvas id="pcanvas"></canvas>
@@ -8517,16 +8602,6 @@ select.lg-in option{background:#fff;color:#1a1610}
         <div class="fc"><label class="fl">Search SKU / CN Name</label>
           <input class="fi" id="rSearch" placeholder='SKU or CN Name…' oninput="applyRO_d()"></div>
         <div class="fc" style="grid-column:span 2">
-          <label class="fl">SKU / CN Name Search + Tick</label>
-          <input class="fi" id="rSkuSearch" placeholder="search SKU or CN Name… tick the boxes below" oninput="renderRoSkuChecklist_d()">
-          <div class="small-note" style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 8px;gap:10px;flex-wrap:wrap">
-            <span id="rSkuSelInfo">0 selected</span>
-            <span style="display:flex;gap:8px">
-              <button class="go-btn" style="width:auto;padding:7px 12px;letter-spacing:1px" onclick="selectVisibleRoSkus()">Select Visible</button>
-              <button class="go-btn" style="width:auto;padding:7px 12px;letter-spacing:1px;background:#eceff4;color:#111" onclick="clearSkuSelection()">Clear</button>
-            </span>
-          </div>
-          <div id="rSkuChecklist" class="sku-checklist"></div>
           <label class="fl" style="margin-top:12px">Paste multiple SKUs (any separator — comma, space, or new line)</label>
           <textarea id="rPasteSkus" class="fi" rows="3" placeholder="e.g.&#10;BT-0057&#10;BH-0001, BA-0001&#10;BH-0003"
             style="resize:vertical;font-family:monospace"></textarea>
@@ -8541,16 +8616,67 @@ select.lg-in option{background:#fff;color:#1a1610}
             <span id="rUploadInfo" class="small-note"></span>
           </div>
         </div>
-        <div class="fc"><label class="fl">Type (tick one or more)</label>
-          <div id="rTypeChecks" class="type-checks"></div></div>
-        <div class="fc"><label class="fl">Channel (tick one or more)</label>
-          <div id="rChanChecks" class="type-checks"></div></div>
-        <div class="fc"><label class="fl">ECom (tick one or more)</label>
-          <div id="rEcomChecks" class="type-checks"></div></div>
-        <div class="fc"><label class="fl">SOR (tick one or more)</label>
-          <div id="rSorChecks" class="type-checks"></div></div>
-        <div class="fc"><label class="fl">Taxon / Category (select one or more)</label>
-          <select class="fs" id="rTaxon" onchange="applyRO()"></select></div>
+        <div class="fc"><label class="fl">Type</label>
+          <div class="cs-dd ms-dd" id="rTypeDD" data-all="All Types">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rTypeDD')"><span class="ms-label">All Types</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rTypeDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rTypeDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rTypeDD')">Clear</button>
+              </div>
+              <div id="rTypeChecks" class="cs-dd-list"></div>
+            </div>
+          </div></div>
+        <div class="fc"><label class="fl">Channel</label>
+          <div class="cs-dd ms-dd" id="rChanDD" data-all="All Channels">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rChanDD')"><span class="ms-label">All Channels</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rChanDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rChanDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rChanDD')">Clear</button>
+              </div>
+              <div id="rChanChecks" class="cs-dd-list"></div>
+            </div>
+          </div></div>
+        <div class="fc"><label class="fl">ECom</label>
+          <div class="cs-dd ms-dd" id="rEcomDD" data-all="All ECom">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rEcomDD')"><span class="ms-label">All ECom</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rEcomDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rEcomDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rEcomDD')">Clear</button>
+              </div>
+              <div id="rEcomChecks" class="cs-dd-list"></div>
+            </div>
+          </div></div>
+        <div class="fc"><label class="fl">SOR</label>
+          <div class="cs-dd ms-dd" id="rSorDD" data-all="All SOR">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rSorDD')"><span class="ms-label">All SOR</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rSorDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rSorDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rSorDD')">Clear</button>
+              </div>
+              <div id="rSorChecks" class="cs-dd-list"></div>
+            </div>
+          </div></div>
+        <div class="fc"><label class="fl">Taxon / Category</label>
+          <div class="cs-dd ms-dd" id="rTaxonDD" data-select="rTaxon" data-all="All Categories">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rTaxonDD')"><span class="ms-label">All Categories</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rTaxonDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rTaxonDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rTaxonDD')">Clear</button>
+              </div>
+              <div class="cs-dd-list"></div>
+            </div>
+          </div>
+          <div style="display:none"><select class="fs" id="rTaxon" onchange="applyRO()"></select></div></div>
         <div class="fc"><label class="fl">Collection Story (select one or more)</label>
           <div class="cs-dd" id="rCollDD">
             <button type="button" class="fs cs-dd-btn" id="rCollBtn" onclick="toggleCollDD(event)"><span id="rCollLabel">All Collection Stories</span><span class="cs-dd-caret">&#9662;</span></button>
@@ -8563,16 +8689,47 @@ select.lg-in option{background:#fff;color:#1a1610}
               <div id="rCollChecks" class="cs-dd-list"></div>
             </div>
           </div></div>
-        <div class="fc"><label class="fl">Pack Details (tick one or more)</label>
-          <div id="rPackChecks" class="type-checks"></div></div>
+        <div class="fc"><label class="fl">Pack Details</label>
+          <div class="cs-dd ms-dd" id="rPackDD" data-all="All Pack Details">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rPackDD')"><span class="ms-label">All Pack Details</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rPackDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rPackDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rPackDD')">Clear</button>
+              </div>
+              <div id="rPackChecks" class="cs-dd-list"></div>
+            </div>
+          </div></div>
         <div class="fc"><label class="fl">Customer Name</label>
-          <input class="fi" id="rCust" list="custList2" placeholder="type customer…" oninput="cnxUpdateCustSuggest('rCust','custList2');applyRO_d()">
-          <datalist id="custList2"></datalist></div>
+          <div class="cs-dd ms-dd" id="rCustDD" data-cust="1" data-all="All Customers">
+            <button type="button" class="fs cs-dd-btn" onclick="roMsToggle(event,'rCustDD')"><span class="ms-label">All Customers</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search customer…" oninput="roMsFilter('rCustDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rCustDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rCustDD')">Clear</button>
+              </div>
+              <div id="rCustList" class="cs-dd-list"></div>
+            </div>
+          </div>
+          <input type="hidden" id="rCust" value=""></div>
         <div class="fc"><label class="fl">Online / Offline (SOR only)</label>
-          <select class="fs" id="rSaleMode" onchange="applyRO()" disabled title="SOR customer / channel select ya search karne par enable hoga">
+          <div class="cs-dd ms-dd" id="rSaleModeDD" data-select="rSaleMode" data-all="Online + Offline (All)">
+            <button type="button" class="fs cs-dd-btn" title="SOR customer / channel select ya search karne par enable hoga" onclick="roMsToggle(event,'rSaleModeDD')"><span class="ms-label">Online + Offline (All)</span><span class="cs-dd-caret">&#9662;</span></button>
+            <div class="cs-dd-panel" style="display:none">
+              <input class="fi ms-search" placeholder="Search…" oninput="roMsFilter('rSaleModeDD')" autocomplete="off">
+              <div class="cs-dd-actions">
+                <button type="button" class="mini-btn" onclick="roMsSelectVisible('rSaleModeDD')">Select Visible</button>
+                <button type="button" class="mini-btn" onclick="roMsClear('rSaleModeDD')">Clear</button>
+              </div>
+              <div class="cs-dd-list"></div>
+            </div>
+          </div>
+          <div style="display:none"><select class="fs" id="rSaleMode" onchange="applyRO()" disabled title="SOR customer / channel select ya search karne par enable hoga">
             <option value="All">Online + Offline (All)</option>
             <option value="online">Online Order</option>
-            <option value="offline">Offline Sales</option></select>
+            <option value="offline">Offline Sales</option></select></div>
           <div class="small-note" style="margin-top:4px">SOR customer / channel select ya search karne par enable hota hai</div></div>
         <div class="fc"><label class="fl">Dispatch Date From</label>
           <input class="fi" type="date" id="rD1" onchange="applyRO()" style="margin-bottom:8px">
@@ -10575,7 +10732,8 @@ function _visibleFilterValuesForCurrentTab(){
   const values = [];
   (cfg.boxes || []).forEach(id => {
     const box = document.getElementById(id);
-    if (!box || box.offsetParent === null) return;
+    const _dd = box && box.closest ? box.closest('.ms-dd') : null;
+    if (!box || (box.offsetParent === null && !(_dd && _dd.offsetParent !== null))) return;
     box.querySelectorAll('input[type="checkbox"]:checked').forEach(el => {
       const v = String(el.value || el.closest('label')?.textContent || '').trim();
       if (v) values.push(v);
@@ -10838,6 +10996,22 @@ function marketplaceDisplayText(value){
 window.isMarketplaceTypeValue=isMarketplaceTypeValue;
 window.marketplaceDisplayText=marketplaceDisplayText;
 
+/* V25.79: Customer filter (Repeat Orders) can hold several customers. Value starting with the marker = exact names (any of them);
+   plain text = old "contains" search. Used by the sales-total engines below. */
+const CNX_CUST_MARK = '\u241F';
+let _cnxCustHitCache = {q:null, set:null};
+function cnxCustTokens(q){
+  q = String(q || '');
+  if (q.charAt(0) !== CNX_CUST_MARK) return q ? [q] : [];
+  return q.split(CNX_CUST_MARK).filter(Boolean);
+}
+function cnxCustHit(cust, q){
+  q = String(q || '');
+  if (!q) return true;
+  if (q.charAt(0) !== CNX_CUST_MARK) return String(cust || '').toLowerCase().includes(q);
+  if (_cnxCustHitCache.q !== q) _cnxCustHitCache = {q: q, set: new Set(q.split(CNX_CUST_MARK).filter(Boolean))};
+  return _cnxCustHitCache.set.has(String(cust || '').trim().toLowerCase());
+}
 function roInvContext(typeSel, chanSel, subChanSel){
   const words = []
     .concat(typeSel || [])
@@ -10922,7 +11096,7 @@ function roSaleTotalsForItem(rawItem, saleCtx){
     if (types.length && !types.includes(e.type)) return false;
     if (channels.length && !channels.includes(e.channel)) return false;
     if (subChannels.length && !subChannels.includes(e.sub_channel)) return false;
-    if (customer && !String(e.cust || '').toLowerCase().includes(customer)) return false;
+    if (customer && !cnxCustHit(e.cust, customer)) return false;
     if (d1 || d2) {
       const date = _bizEntryDate(e);
       if (!date || (d1 && date < d1) || (d2 && date > d2)) return false;
@@ -11043,7 +11217,7 @@ function _cnxSaleTotalsForItemCalc(rawItem, saleCtx){
     if (channels.length && !channels.includes(ch)) return false;
     if (subChannels.length && !subChannels.includes(e.sub_channel)) return false;
     if (marketplaces.length && !marketplaces.includes(marketplaceOf(e))) return false;
-    if (customer && !String(e && e.cust || '').toLowerCase().includes(customer)) return false;
+    if (customer && !cnxCustHit(e && e.cust, customer)) return false;
     if (ctx.saleMode && !cnxSaleModeOk(e, ctx.saleMode)) return false;
     if (fy && String(e && e.fy || '').trim() !== fy) return false;
     const d = cnxSaleEntryDate(e, ctx);
@@ -11084,7 +11258,7 @@ function cnxAvgSellingPriceForItem(rawItem, saleCtx){
     if(channels.length&&!channels.includes(ch))return;
     if(subChannels.length&&!subChannels.includes(e.sub_channel))return;
     if(marketplaces.length&&!marketplaces.includes(marketplaceOf(e)))return;
-    if(customer&&!String(e&&e.cust||'').toLowerCase().includes(customer))return;
+    if(customer&&!cnxCustHit(e&&e.cust,customer))return;
     if(ctx.saleMode&&!cnxSaleModeOk(e,ctx.saleMode))return;
     if(fy&&String(e&&e.fy||'').trim()!==fy)return;
     const d=cnxSaleEntryDate(e,ctx);
@@ -11631,6 +11805,178 @@ document.addEventListener('click', function(ev){
   const dd = document.getElementById('rCollDD'), pn = document.getElementById('rCollPanel');
   if (dd && pn && pn.style.display !== 'none' && !dd.contains(ev.target)) pn.style.display = 'none';
 });
+
+
+/* ── V25.79 REPEAT ORDERS: every top filter is a dropdown with search + multi-select (Select Visible / Clear) ── */
+let roCustSel = new Set();
+let roCustShown = [];
+function roMsEl(id){ return document.getElementById(id); }
+function roMsPanel(dd){ return dd ? dd.querySelector('.cs-dd-panel') : null; }
+function roMsList(dd){ return dd ? dd.querySelector('.cs-dd-list') : null; }
+function roMsClosePanels(exceptId){
+  document.querySelectorAll('.ms-dd').forEach(dd => { if (dd.id !== exceptId) { const pn = roMsPanel(dd); if (pn) pn.style.display = 'none'; } });
+}
+function roMsSelValues(sel){
+  if (!sel) return [];
+  if (sel.multiple) return Array.from(sel.selectedOptions || []).map(o => String(o.value ?? '')).filter(v => v && v !== 'All');
+  const v = String(sel.value ?? '');
+  return (v && v !== 'All') ? [v] : [];
+}
+function roMsChecked(dd){
+  const list = roMsList(dd);
+  return list ? Array.from(list.querySelectorAll('input[type=checkbox]:checked')) : [];
+}
+function roMsLabel(dd){
+  if (!dd) return;
+  const lb = dd.querySelector('.ms-label'); if (!lb) return;
+  let names;
+  if (dd.dataset.cust === '1') names = Array.from(roCustSel);
+  else if (dd.dataset.select) {
+    const sel = roMsEl(dd.dataset.select);
+    const vals = new Set(roMsSelValues(sel));
+    names = sel ? Array.from(sel.options).filter(o => vals.has(String(o.value))).map(o => String(o.textContent || o.value).trim()) : [];
+  } else names = roMsChecked(dd).map(c => String((c.closest('label') && c.closest('label').textContent) || c.value).trim());
+  lb.textContent = names.length === 0 ? (dd.dataset.all || 'All') : (names.length === 1 ? names[0] : names.length + ' selected');
+}
+function roMsBuildFromSelect(dd){
+  const sel = roMsEl(dd.dataset.select), list = roMsList(dd); if (!sel || !list) return;
+  const on = new Set(roMsSelValues(sel));
+  const opts = Array.from(sel.options).filter(o => o.value && o.value !== 'All');
+  list.innerHTML = opts.length
+    ? opts.map(o => `<label class="type-opt"><input type="checkbox" value="${escHtml(o.value)}"${on.has(String(o.value)) ? ' checked' : ''}><span>${escHtml(o.textContent || o.value)}</span></label>`).join('')
+    : '<span class="small-note">No options</span>';
+  roMsFilter(dd.id);
+}
+function roMsApplyToSelect(dd){
+  const sel = roMsEl(dd.dataset.select); if (!sel) return;
+  const vals = roMsChecked(dd).map(c => c.value);
+  if (sel.multiple) {
+    if (!vals.length) cnxResetCategorySelection(sel.id);
+    else { const w = new Set(vals); Array.from(sel.options).forEach(o => { o.selected = w.has(String(o.value)); }); }
+  } else {
+    sel.value = vals.length === 1 ? vals[0] : 'All';
+  }
+}
+function roMsSyncOne(dd){
+  if (!dd) return;
+  const sel = dd.dataset.select ? roMsEl(dd.dataset.select) : null;
+  const btn = dd.querySelector('.cs-dd-btn');
+  if (sel && btn) {
+    btn.disabled = !!sel.disabled;
+    btn.style.opacity = sel.disabled ? '.55' : '';
+    btn.style.cursor = sel.disabled ? 'not-allowed' : '';
+    if (sel.disabled) { const pn = roMsPanel(dd); if (pn) pn.style.display = 'none'; }
+  }
+  const pn = roMsPanel(dd), open = !!pn && pn.style.display !== 'none';
+  if (dd.dataset.select && open) roMsBuildFromSelect(dd);
+  if (dd.dataset.cust === '1' && open) roCustRender();
+  roMsLabel(dd);
+}
+function roMsSyncAll(){
+  document.querySelectorAll('.ms-dd').forEach(dd => {
+    if (!dd.dataset.cust && !dd.dataset.select) roMsFilter(dd.id);
+    roMsSyncOne(dd);
+  });
+}
+function roMsToggle(ev, ddId){
+  if (ev) ev.stopPropagation();
+  const dd = roMsEl(ddId); if (!dd) return;
+  const btn = dd.querySelector('.cs-dd-btn'); if (btn && btn.disabled) return;
+  const pn = roMsPanel(dd); if (!pn) return;
+  const open = pn.style.display === 'none';
+  roMsClosePanels(open ? ddId : '');
+  const cp = roMsEl('rCollPanel'); if (open && cp) cp.style.display = 'none';
+  pn.style.display = open ? 'block' : 'none';
+  if (open) {
+    if (dd.dataset.cust === '1') roCustRender();
+    else if (dd.dataset.select) roMsBuildFromSelect(dd);
+    else roMsFilter(ddId);
+    const q = dd.querySelector('.ms-search'); if (q) q.focus();
+  }
+}
+function roMsFilter(ddId){
+  const dd = roMsEl(ddId); if (!dd) return;
+  if (dd.dataset.cust === '1') { roCustRender(); return; }
+  const list = roMsList(dd); if (!list) return;
+  const q = (dd.querySelector('.ms-search')?.value || '').trim().toLowerCase();
+  list.querySelectorAll('label').forEach(l => { l.style.display = (!q || l.textContent.toLowerCase().includes(q)) ? '' : 'none'; });
+}
+function roMsSelectVisible(ddId){
+  const dd = roMsEl(ddId); if (!dd) return;
+  if (dd.dataset.cust === '1') { roCustSelectVisible(); return; }
+  const list = roMsList(dd); if (!list) return;
+  list.querySelectorAll('label').forEach(l => { if (l.style.display === 'none') return; const c = l.querySelector('input'); if (c) c.checked = true; });
+  if (dd.dataset.select) roMsApplyToSelect(dd);
+  roMsLabel(dd); applyRO();
+}
+function roMsClear(ddId){
+  const dd = roMsEl(ddId); if (!dd) return;
+  if (dd.dataset.cust === '1') { roCustClear(); return; }
+  const list = roMsList(dd);
+  if (list) list.querySelectorAll('input:checked').forEach(c => c.checked = false);
+  if (dd.dataset.select) roMsApplyToSelect(dd);
+  roMsLabel(dd); applyRO();
+}
+/* Customer dropdown: list comes from allCusts (first 300 matches shown - type to narrow), selected ones stay on top. */
+function roCustRender(){
+  const dd = roMsEl('rCustDD'), list = roMsEl('rCustList'); if (!dd || !list) return;
+  const q = (dd.querySelector('.ms-search')?.value || '').trim().toLowerCase();
+  const all = Array.isArray(allCusts) ? allCusts : [];
+  const CAP = 300, sel = [], rest = []; let more = false;
+  for (let i = 0; i < all.length; i++) {
+    const s = String(all[i] || ''); if (!s) continue;
+    if (q && !s.toLowerCase().includes(q)) continue;
+    if (roCustSel.has(s)) sel.push(s);
+    else if (rest.length < CAP) rest.push(s);
+    else more = true;
+  }
+  roCustShown = sel.concat(rest);
+  const html = roCustShown.map((s, i) => `<label class="type-opt"><input type="checkbox"${roCustSel.has(s) ? ' checked' : ''} onchange="roCustPick(${i},this.checked)"><span>${escHtml(s)}</span></label>`).join('')
+    + (more ? '<div class="small-note" style="padding:6px 2px">Showing first ' + CAP + ' matches. Type to narrow the list.</div>' : '');
+  list.innerHTML = html || '<span class="small-note">No customers</span>';
+}
+function roCustCommit(){
+  const inp = roMsEl('rCust');
+  if (inp) inp.value = roCustSel.size ? CNX_CUST_MARK + Array.from(roCustSel).map(s => String(s).trim().toLowerCase()).join(CNX_CUST_MARK) : '';
+  roMsLabel(roMsEl('rCustDD'));
+}
+function roCustPick(i, on){
+  const s = roCustShown[i]; if (s == null) return;
+  if (on) roCustSel.add(s); else roCustSel.delete(s);
+  roCustCommit(); applyRO_d();
+}
+function roCustSelectVisible(){
+  roCustShown.forEach(s => roCustSel.add(s));
+  roCustCommit(); roCustRender(); applyRO();
+}
+function roCustClear(){
+  roCustSel.clear(); roCustCommit(); roCustRender(); applyRO();
+}
+/* label refresh for the tick-box dropdowns (their own onchange already calls applyRO) + select-based ones */
+document.addEventListener('change', function(ev){
+  const t = ev.target; if (!t || !t.closest) return;
+  const dd = t.closest('.ms-dd'); if (!dd || dd.dataset.cust === '1') return;
+  if (dd.dataset.select) { roMsApplyToSelect(dd); roMsLabel(dd); applyRO(); }
+  else roMsLabel(dd);
+});
+document.addEventListener('click', function(ev){
+  document.querySelectorAll('.ms-dd').forEach(dd => {
+    const pn = roMsPanel(dd);
+    if (pn && pn.style.display !== 'none' && !dd.contains(ev.target)) pn.style.display = 'none';
+  });
+});
+function roMsInit(){
+  document.querySelectorAll('.ms-dd[data-select]').forEach(dd => {
+    const sel = roMsEl(dd.dataset.select);
+    if (!sel || sel._roMsObs) return;
+    try { sel._roMsObs = new MutationObserver(() => roMsSyncOne(dd)); sel._roMsObs.observe(sel, {attributes:true, attributeFilter:['disabled']}); } catch (_e) {}
+    roMsSyncOne(dd);
+  });
+  document.querySelectorAll('.ms-dd').forEach(roMsLabel);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', roMsInit);
+setTimeout(roMsInit, 0);
+setTimeout(roMsInit, 1500);
 
 function sCls(v){ return v === 0 ? 'z' : v < 5 ? 'l' : 'g'; }
 
@@ -13662,7 +14008,7 @@ function cnxSaleModeState(selId, custQ, chanSel, subChanSel){
     if((chanSel||[]).some(c=>String(c).trim().toLowerCase()==='sor')) on=true;
     if(!on && (subChanSel||[]).some(s=>_cnxSorSubs.has(s))) on=true;
     const q=String(custQ||'').trim().toLowerCase();
-    if(!on && q && (_cnxSorCusts.some(c=>c.includes(q)) || Array.from(_cnxSorSubs).some(s=>String(s).toLowerCase().includes(q)))) on=true;
+    if(!on && q){ const qs=cnxCustTokens(q); if(qs.some(t=>t&&(_cnxSorCusts.some(c=>c.includes(t)) || Array.from(_cnxSorSubs).some(s=>String(s).toLowerCase().includes(t))))) on=true; }
   }catch(_e){}
   if(el){ el.disabled=!on; if(!on && el.value!=='All') el.value='All'; }
   const v=el?el.value:'All';
@@ -13752,7 +14098,7 @@ function applyF(){
   let ky=0, km=0, kf=0, kpf=0, kt=0, kQty=0;
   const cards = [];
   const revenueShareMap = new Map();
-  const CAP = 120;
+  const CAP = window.CNX_MOBILE ? 60 : 120;
   const drill = true; // Overview: Transactions table always shown (filtered by active filters when any are set)
   const anyEntryFilter = !!(custQ || saleModeQ || d1 || d2 || monthMode || typeSel.length || chanSel.length || subChanSel.length || fyQ !== 'All FYs');
   const txns = [];
@@ -14012,7 +14358,7 @@ function applyF(){
         if(!displayTxns.length){
           grid.innerHTML='<div class="no-data">No SKU sales match the selected months and filters</div>';
         }else{
-          const MATRIX_RENDER_CAP=150;
+          const MATRIX_RENDER_CAP=window.CNX_MOBILE?60:150;
           const visibleTxns=displayTxns.slice(0,MATRIX_RENDER_CAP);
           const monthHeaders=monthSel.map(k=>`<th>${safeText(matrixMonthLabel(k))} Total Sold Qty</th>`).join('');
           const last3Label=`${matrixMonthLabel(last3Keys[0]||latestMonthKey)} to ${matrixMonthLabel(latestMonthKey)}`;
@@ -14120,7 +14466,7 @@ function applyF(){
         _matrixTxns=displayTxns;
         _matrixPivot=Array.from(pivotMap.values()).map(x=>{const it=_masterSkuMap[String(x.sku||'').trim().toUpperCase()]||{sku:x.sku};const ctx={types:typeSel,channels:chanSel,subChannels:subChanSel,customer:custQ,fy:fyQ==='All FYs'?'':fyQ,d1,d2,saleMode:saleModeQ,months:monthSel,businessChannel:true};return {sku:x.sku,sku_name:x.sku_name,qty:x.qty,combo_qty:x.combo_qty||0,total_qty:monthMode?(x.total_qty||0):x.qty,last_1y_qty:x.last_1y_qty||0,avg_selling_price:cnxAvgSellingPriceForItem(it,ctx),customer_count:x.customers.size,customer_names:Array.from(x.customers).sort(),rev:x.rev||0};}).sort((a,b)=>monthMode?(b.total_qty-a.total_qty):(b.qty-a.qty));
 
-        const MATRIX_RENDER_CAP = 150;
+        const MATRIX_RENDER_CAP = window.CNX_MOBILE ? 60 : 150;
         const visibleTxns=displayTxns.slice(0,MATRIX_RENDER_CAP), visiblePivot=_matrixPivot.slice(0,MATRIX_RENDER_CAP);
         const rowsHtml=visibleTxns.map(t=>{
           const skuEsc=String(t.sku).replace(/'/g,"\\'");
@@ -14457,7 +14803,7 @@ function applyRO(){
     if (!typeOk(e.type)) return false;
     if (!chanOk(e.channel)) return false;
     if (!subChanOk(e.sub_channel)) return false;
-    if (custQ && !String(e.cust).toLowerCase().includes(custQ)) return false;
+    if (custQ && !cnxCustHit(e.cust, custQ)) return false;
     if (!cnxSaleModeOk(e, saleModeQ)) return false;
     if (d1 || d2) {
       if (e.date === 'N/A') return false;
@@ -14700,7 +15046,7 @@ function applyRO(){
     }
     if (empty) empty.style.display = 'none';
 
-    const TX_CAP = 150;
+    const TX_CAP = window.CNX_MOBILE ? 60 : 150;
     const txShown = txns.slice(0, TX_CAP);
     tbody.innerHTML = txShown.map(t => {
       const skuEsc = String(t.sku).replace(/'/g, "\\\\'");
@@ -14769,7 +15115,7 @@ function applyRO(){
 
   // PERF: 10,000+ rows ek saath render karne se page "load" leta tha (freeze).
   // Sirf pehle 300 dikhao (counts/export poori list par hi chalti hain).
-  const RO_CAP = 120;
+  const RO_CAP = window.CNX_MOBILE ? 60 : 120;
   const roShown = filtered.slice(0, RO_CAP);
   tbody.innerHTML = roShown.map(item => {
     const img = (item.image_url && item.image_url !== '' && String(item.image_url).toLowerCase() !== 'nan')
@@ -14935,7 +15281,7 @@ function applyColFilters(){
   _setSkuRevenueShareContext('repeat', cfRevenueShareMap, cfRevenueShareTotal);
 
   // Re-render tbody only (not thead / KPIs)
-  const RO_CAP = 120;
+  const RO_CAP = window.CNX_MOBILE ? 60 : 120;
   const roShown = colFiltered.slice(0, RO_CAP);
   const roNoFilter = !_cfActive && !(
     (document.getElementById('rSearch')?.value || '').trim() ||
@@ -15015,7 +15361,9 @@ window.resetColFilters = resetColFilters;
 
 function resetRO(){
   ['rSearch','rCust','rD1','rD2','rSkuSearch'].forEach(id => { const el=document.getElementById(id); if (el) el.value=''; });
-  document.querySelectorAll('#rTypeChecks input:checked').forEach(c => c.checked = false);
+  document.querySelectorAll('#rTypeChecks input:checked, #rChanChecks input:checked, #rEcomChecks input:checked, #rSorChecks input:checked').forEach(c => c.checked = false);
+  roCustSel.clear();
+  document.querySelectorAll('.ms-dd .ms-search').forEach(i => i.value = '');
   roAnuWipMap = {}; roAnuLastQuery = null;
   document.querySelectorAll('#rPackChecks input:checked').forEach(c => c.checked = false);
   cnxResetCategorySelection('rTaxon');
@@ -15023,6 +15371,7 @@ function resetRO(){
   const rcs = document.getElementById('rCollSearch'); if (rcs) rcs.value = '';
   filterCollChecks(); updateCollLabel();
   const rsm = document.getElementById('rSaleMode'); if (rsm) rsm.value='All';
+  roMsSyncAll();
   pastedSkuSet = null;
   const ta = document.getElementById('rPasteSkus'); if (ta) ta.value = '';
   const pinfo = document.getElementById('rPasteInfo'); if (pinfo) pinfo.textContent = '';
@@ -15061,7 +15410,7 @@ function cnxOfflineQtyForItem(rawItem, saleCtx){
     if (channels.length && !channels.includes(ch)) return;
     if (subChannels.length && !subChannels.includes(e.sub_channel)) return;
     if (marketplaces.length && !marketplaces.includes(marketplaceOf(e))) return;
-    if (customer && !String(e && e.cust || '').toLowerCase().includes(customer)) return;
+    if (customer && !cnxCustHit(e && e.cust, customer)) return;
     if (ctx.saleMode && !cnxSaleModeOk(e, ctx.saleMode)) return;
     if (fy && String(e && e.fy || '').trim() !== fy) return;
     const d = cnxSaleEntryDate(e, ctx);
@@ -15318,7 +15667,7 @@ function exportRO(fmtType, pushPassword){
         (!typeSel.length || typeSel.includes(e.type)) &&
         (!chanSel.length || chanSel.includes(e.channel)) &&
         (!subChanSel.length || subChanSel.includes(e.sub_channel)) &&
-        (!custSelX || String(e.cust||'').toLowerCase().includes(custSelX)) &&
+        (!custSelX || cnxCustHit(e.cust, custSelX)) &&
         cnxSaleModeOk(e, saleModeX) &&
         (!d1SelX || (e.date!=='N/A' && e.date>=d1SelX)) &&
         (!d2SelX || (e.date!=='N/A' && e.date<=d2SelX))
@@ -18461,7 +18810,7 @@ function renderDiscount(){
   const head = `<tr>
     <th>SKU</th><th>Stone Color</th><th>Category</th><th>MRP</th><th>Avg SP</th><th>Last SP</th>
     <th>Discount %</th><th>Gap / unit</th><th>Individual Sold</th><th>In CMBs Sold</th><th>Leakage</th></tr>`;
-  const DISCOUNT_RENDER_CAP = 150;
+  const DISCOUNT_RENDER_CAP = window.CNX_MOBILE ? 60 : 150;
   const visibleRows = rows.slice(0, DISCOUNT_RENDER_CAP);
   const body = visibleRows.map(r => {
     const dCls = r.disc_pct >= 40 ? 'red' : r.disc_pct >= 20 ? 'orange' : 'gold';
@@ -20880,7 +21229,7 @@ function renderAtRisk(){
   const head = `<tr>
     <th>Customer</th><th>Type</th><th>Distinct Order Dates</th><th>First Order</th><th>Last Order</th>
     <th>Days Since</th><th>Avg Gap</th><th>Total Qty</th>${emp ? '' : '<th>Total Revenue</th>'}</tr>`;
-  const AT_RISK_RENDER_CAP = 200;
+  const AT_RISK_RENDER_CAP = window.CNX_MOBILE ? 80 : 200;
   const visibleRows = d.rows.slice(0, AT_RISK_RENDER_CAP);
   const body = visibleRows.map(r => `<tr>
       <td style="font-weight:800">${escHtml(r.customer)}</td>
@@ -27777,7 +28126,7 @@ function renderDemandPatterns(){
     const idx=s.days.indexOf(Math.max(...s.days));const weekendDaily=s.weekend/Math.max(1,cal.weekend),weekdayDaily=s.weekday/Math.max(1,cal.weekday),payDaily=s.pay/Math.max(1,cal.pay),nonpayDaily=s.nonpay/Math.max(1,cal.nonpay);
     return {sku,item:s.item,bestDay:_DP_DAYS[idx]||'—',bestQty:s.days[idx]||0,totalQty:s.totalQty,cmbQty:cnxComboSoldFromEventRows(sku,events),totalRev:s.totalRev,weekendShare:_bizPct(s.weekend,s.totalQty),weekendUplift:_dpUplift(weekendDaily,weekdayDaily),payUplift:_dpUplift(payDaily,nonpayDaily)};
   }).filter(r=>r.totalQty>0&&cnxSkuMatchesGlobalCn(r.sku)).sort((a,b)=>b.totalQty-a.totalQty||a.sku.localeCompare(b.sku));
-  const DEMAND_RENDER_CAP=150;
+  const DEMAND_RENDER_CAP=window.CNX_MOBILE?60:150;
   const skuBody=skuRows.slice(0,DEMAND_RENDER_CAP).map((r,i)=>`<tr><td class="ops-num">${i+1}</td><td>${_opsPhoto(r.item?.image_url)}</td><td><button class="sku-link" onclick="openSkuDetails('${String(r.sku).replace(/'/g,"\\'")}')">${escHtml(skuLabel(r.sku,r.item?.sku_name))}</button></td><td style="font-weight:850">${r.bestDay}</td><td class="ops-num">${_bizNum(r.bestQty,0)}</td><td class="ops-num">${_bizNum(r.totalQty,0)}</td><td class="ops-num">${_bizNum(r.cmbQty||0,0)}</td><td class="ops-num">${_bizMoney(r.totalRev)}</td><td class="ops-num">${_bizPctText(r.weekendShare)}</td><td class="ops-num">${_dpUpliftText(r.payUplift)}</td></tr>`).join('');
   const periodRows=[['Weekend vs Weekday',weekendAvg,weekdayAvg,weekendUplift],['Month-End vs Month-Start',endAvg,startAvg,endUplift],['Payday Window vs Other Days',payAvg,nonpayAvg,payUplift],['Festival vs Previous Equal Period',festAvg,prevFestAvg,festUplift]].map(r=>`<tr><td style="font-weight:800">${r[0]}</td><td class="ops-num">${fmtMetric(r[1])}</td><td class="ops-num">${fmtMetric(r[2])}</td><td class="ops-num" style="font-weight:900;color:${r[3]===null?'#777':r[3]>=0?'#15803d':'#b3261e'}">${_dpUpliftText(r[3])}</td></tr>`).join('');
   host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px"><div class="ops-section"><div class="ops-section-head"><div class="ops-section-title">Sales by Day of Week</div></div><div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>Day</th><th>Total</th><th>Average per Day</th><th>Number of Days</th><th>Sales Compared with Best Day</th></tr></thead><tbody>${dayRows}</tbody></table></div></div><div class="ops-section"><div class="ops-section-head"><div class="ops-section-title">Period Comparison</div></div><div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>Comparison</th><th>Selected Period Avg per Day</th><th>Earlier Period Avg per Day</th><th>Change</th></tr></thead><tbody>${periodRows}</tbody></table></div></div></div><div class="ops-section" style="margin-top:16px"><div class="ops-section-head"><div class="ops-section-title">Best Sales Day by SKU</div><div class="small-note">Showing ${Math.min(DEMAND_RENDER_CAP,skuRows.length).toLocaleString('en-IN')} of ${skuRows.length.toLocaleString('en-IN')} SKUs · Export includes all</div></div><div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>#</th><th>Photo</th><th>SKU</th><th>Best Day</th><th>Qty on Best Day</th><th>Individual Sold</th><th>In CMBs Sold</th><th>Revenue</th><th>Weekend Share</th><th>Payday Change</th></tr></thead><tbody>${skuBody||'<tr><td colspan="10" class="ops-empty">No sales-pattern rows.</td></tr>'}</tbody></table></div></div>`;
@@ -27968,7 +28317,7 @@ function renderOosLostSales(){
     _opsKpi('Potential Target Support',_bizMoney(lostRev),target>0?`${_bizPctText(lostRev/target*100)} of current monthly target`:'Current target unavailable')+
     _opsKpi('WIP Support',Math.round(rows.reduce((s,r)=>s+r.wip,0)).toLocaleString('en-IN'),'Incoming stock shown separately');
 
-  const OOS_RENDER_CAP=150;
+  const OOS_RENDER_CAP=window.CNX_MOBILE?60:150;
   const body=rows.slice(0,OOS_RENDER_CAP).map((r,i)=>`<tr>
     <td class="ops-num">${i+1}</td>
     <td>${_opsPhoto(r.image)}</td>
