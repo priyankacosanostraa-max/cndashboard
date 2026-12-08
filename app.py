@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.81 (FAVICON: gold "CN" monogram icon added to the dashboard + upload-report pages (inline SVG, plus /favicon.ico route). Nothing else changed)
 # Cosa Nostraa — V25.80 (MOBILE: dashboard now has a phone layout - single/2-column grids, bigger tap targets, 16px inputs (no iOS zoom), scrollable tables, filter dropdowns open as a top sheet, compact app bar; lite mode on phones (no animations / blur, lazy images, content-visibility, smaller table render caps) so it loads and scrolls light. Desktop layout unchanged)
 # Cosa Nostraa — V25.79 (MENU: tabs grouped department-wise into collapsible groups - SKU Info (SKU Finder + SKU Details), Sales & Orders, Website & Returns, Target & Pricing, Production & Stock, Collections & Seasonal, Operations & Insights; Refresh, Home, Payments and Help stay as single items. Search opens matching groups, role hiding respected, active tab group opens automatically. Nothing else changed)
 # Cosa Nostraa — V25.79 (REPEAT ORDERS TAB: the "SKU / CN Name Search + Tick" filter (search box, Select Visible / Clear, tick list) is removed. Every other top filter - Type, Channel, ECom, SOR, Taxon / Category, Pack Details, Customer Name, Online / Offline (SOR) - is now a dropdown with a search box and multi-select (Select Visible / Clear), like Collection Story. Customer Name now accepts several customers at once. Reset also clears Channel / ECom / SOR. Paste SKUs, Upload File, Search SKU / CN Name, dates, Collection Story, column filters, exports: unchanged)
@@ -5519,7 +5520,7 @@ def vision_search(img_bytes, inventory, top_k=10, more_k=0):
 
 # ── HTML ─────────────────────────────────────────────────────
 HTML = r"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#faf8f4">
+<html lang="en"><head><meta charset="UTF-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#faf8f4"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23f0d060'/><stop offset='1' stop-color='%23b8960c'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='%231a1610'/><rect x='3' y='3' width='58' height='58' rx='11' fill='none' stroke='url(%23g)' stroke-width='2'/><text x='32' y='43' text-anchor='middle' font-family='Georgia,Times New Roman,serif' font-weight='700' font-size='28' fill='url(%23g)'>CN</text></svg>"><link rel="shortcut icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/favicon.ico">
 <script>
 (function(){
   try{
@@ -28701,6 +28702,16 @@ def _auth_guard():
         if not session.get("role"):
             return jsonify({"error": "auth required"}), 401
 
+_FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d060"/><stop offset="1" stop-color="#b8960c"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#1a1610"/><rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="url(#g)" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,Times New Roman,serif" font-weight="700" font-size="28" fill="url(#g)">CN</text></svg>"""
+
+@app.route("/favicon.ico")
+@app.route("/favicon.svg")
+def favicon_icon():
+    from flask import Response
+    r = Response(_FAVICON_SVG, mimetype="image/svg+xml")
+    r.headers["Cache-Control"] = "public, max-age=86400"
+    return r
+
 @app.route("/healthz")
 @app.route("/api/health")
 def api_health():
@@ -40422,7 +40433,7 @@ UPLOAD_REPORT_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23f0d060'/><stop offset='1' stop-color='%23b8960c'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='%231a1610'/><rect x='3' y='3' width='58' height='58' rx='11' fill='none' stroke='url(%23g)' stroke-width='2'/><text x='32' y='43' text-anchor='middle' font-family='Georgia,Times New Roman,serif' font-weight='700' font-size='28' fill='url(%23g)'>CN</text></svg>"><link rel="shortcut icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/favicon.ico">
 <title>Uploaded File Details</title>
 <style>
 body{font-family:Arial,sans-serif;background:#0b1220;color:#e5eefb;margin:0;padding:24px}
