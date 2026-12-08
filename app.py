@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja". Nothing else changed)
 # Cosa Nostraa — V25.87 (REPEAT ORDERS: "Export to Google Sheet" (Sign in with Google) feature removed completely - button, client code and /api/google/* routes. Export CSV / Excel and the admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.86 (REPEAT ORDERS: "Copy for Google Sheets" button and its code removed. Export CSV / Excel / Export to Google Sheet / admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.85 (GOOGLE SHEET EXPORT: if the target sheet already has a header row with SKU but no Image column, an "Image" column is inserted right after SKU automatically, so the Image heading + photos (=IMAGE formula) always come with the data. Nothing else changed)
@@ -10558,7 +10559,7 @@ select.lg-in option{background:#fff;color:#1a1610}
 
 </div>
 
-<footer><div class="fb">Cosa Nostraa</div><div class="fd">© 2026 • Developed by Team Cosa Nostraa</div></footer>
+<footer><div class="fb">Cosa Nostraa</div><div class="fd">© 2026 • Developed by Mayuresh Ahuja</div></footer>
 
 </div><script>
 let LOGIN_ROLE = 'admin'; // Initialize before startup callbacks read the role.
