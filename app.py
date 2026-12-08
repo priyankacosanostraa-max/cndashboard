@@ -1,3 +1,8 @@
+# Cosa Nostraa — V25.86 (REPEAT ORDERS: "Copy for Google Sheets" button and its code removed. Export CSV / Excel / Export to Google Sheet / admin Push to Google Sheet unchanged)
+# Cosa Nostraa — V25.85 (GOOGLE SHEET EXPORT: if the target sheet already has a header row with SKU but no Image column, an "Image" column is inserted right after SKU automatically, so the Image heading + photos (=IMAGE formula) always come with the data. Nothing else changed)
+# Cosa Nostraa — V25.84 (GOOGLE SHEETS EXPORTS: "Copy for Google Sheets" and "Export to Google Sheet" now add an Image column right after SKU, already filled with =IMAGE(photo link) so pictures show in the sheet; Google export also makes those rows/column taller/wider. CSV / Excel and the admin Push to Google Sheet are unchanged)
+# Cosa Nostraa — V25.83 (REPEAT ORDERS: new "Export to Google Sheet" button with Sign in with Google (OAuth, asked once per browser). User picks / creates a sheet, tab and Add-below or Replace; data goes straight into their own Google Sheet. New routes /api/google/status|login|callback|disconnect|create|export; needs env GOOGLE_OAUTH_CLIENT_ID + GOOGLE_OAUTH_CLIENT_SECRET. Admin "Push to Google Sheet" (sales_sheet_push) NOT touched)
+# Cosa Nostraa — V25.82 (REPEAT ORDERS: new "Copy for Google Sheets" button next to Export CSV / Excel - copies the same table (SKU pivot or Transactions, same filters / ticks) to the clipboard; paste in any Google Sheet at A1. Works for every user, no password. Admin "Push to Google Sheet" unchanged)
 # Cosa Nostraa — V25.81 (FAVICON: gold "CN" monogram icon added to the dashboard + upload-report pages (inline SVG, plus /favicon.ico route). Nothing else changed)
 # Cosa Nostraa — V25.80 (MOBILE: dashboard now has a phone layout - single/2-column grids, bigger tap targets, 16px inputs (no iOS zoom), scrollable tables, filter dropdowns open as a top sheet, compact app bar; lite mode on phones (no animations / blur, lazy images, content-visibility, smaller table render caps) so it loads and scrolls light. Desktop layout unchanged)
 # Cosa Nostraa — V25.79 (MENU: tabs grouped department-wise into collapsible groups - SKU Info (SKU Finder + SKU Details), Sales & Orders, Website & Returns, Target & Pricing, Production & Stock, Collections & Seasonal, Operations & Insights; Refresh, Home, Payments and Help stay as single items. Search opens matching groups, role hiding respected, active tab group opens automatically. Nothing else changed)
@@ -8746,6 +8751,7 @@ select.lg-in option{background:#fff;color:#1a1610}
       <div class="ro-export">
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px" onclick="exportRO('csv')">Export CSV</button>
         <button class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="exportRO('xls')">Export Excel</button>
+        <button id="roGsBtn" class="go-btn" style="width:auto;padding:9px 14px;letter-spacing:2px;background:#e8f0fe;color:#1a56c4" onclick="exportRO('gsheet')" title="Sign in with Google once, then export this table straight into your own Google Sheet">Export to Google Sheet</button>
         <button id="roPushBtn" class="go-btn" style="display:none;width:auto;padding:9px 14px;letter-spacing:2px;background:#0b8043;color:#fff" onclick="beginSalesSheetPush()" title="Password required. Transactions view only - replaces the data in the Google Sheet Sales tab">Push to Google Sheet</button>
       </div>
     </div>
@@ -13569,6 +13575,116 @@ async function cnxPushSheet(headers, data, pushPassword){
   }
 }
 
+/* V25.83: Sign in with Google -> export straight into the user's own Google Sheet (OAuth, sign-in asked once per browser) */
+const CN_GS_KEY = 'cnx_gsheet_v1';
+function cnGsLoad(){ try { return JSON.parse(localStorage.getItem(CN_GS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function cnGsSave(o){ try { localStorage.setItem(CN_GS_KEY, JSON.stringify(o)); } catch (e) {} }
+async function cnGsStatus(){
+  try { const r = await fetch('/api/google/status', {headers:{'ngrok-skip-browser-warning':'true'}}); return await r.json(); }
+  catch (e) { return {configured:false, connected:false}; }
+}
+function cnGsConnect(){
+  return new Promise(resolve => {
+    const w = window.open('/api/google/login', 'cnGoogleSignIn', 'width=520,height=700');
+    if (!w) { alert('The sign-in window was blocked by the browser. Allow pop-ups for this site and try again.'); resolve(false); return; }
+    let done = false, t = null;
+    const finish = async () => { if (done) return; done = true; window.removeEventListener('message', onMsg); clearInterval(t); const st = await cnGsStatus(); resolve(!!st.connected); };
+    const onMsg = ev => { if (ev.origin === location.origin && ev.data && ev.data.cnGoogle === 'connected') finish(); };
+    window.addEventListener('message', onMsg);
+    t = setInterval(() => { if (w.closed) finish(); }, 700);
+  });
+}
+function cnGsDialog(st, nRows){
+  return new Promise(resolve => {
+    const cfg = cnGsLoad();
+    let connected = !!st.connected, email = st.email || '';
+    const dlg = document.createElement('dialog');
+    dlg.style.cssText = 'border:1px solid #d6be7a;border-radius:16px;padding:22px;max-width:470px;width:calc(100% - 28px);background:#fffaf0;color:#241c0a;box-shadow:0 20px 60px #0005';
+    const inp = 'width:100%;box-sizing:border-box;padding:10px;border:1px solid #d6be7a;border-radius:10px;font-size:16px;margin:4px 0 12px;background:#fff';
+    dlg.innerHTML = `<h3 style="margin:0 0 10px">Export to Google Sheet</h3>
+      <div id="cnGsAcct" style="font-size:13px;margin-bottom:10px"></div>
+      <button type="button" id="cnGsSign" class="go-btn" style="width:100%;padding:11px;margin-bottom:12px;background:#4285f4;color:#fff">Sign in with Google</button>
+      <label style="font-size:12px;font-weight:700">Google Sheet link</label>
+      <input id="cnGsSheet" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." value="${escHtml(cfg.sheet || '')}" style="${inp}">
+      <button type="button" id="cnGsCreate" class="mini-btn" style="margin:-6px 0 12px">+ Create a new sheet in my Drive</button>
+      <label style="font-size:12px;font-weight:700">Tab name</label>
+      <input id="cnGsTab" type="text" value="${escHtml(cfg.tab || 'Repeat Orders')}" style="${inp}">
+      <label style="font-size:12px;font-weight:700">If the tab already has data</label>
+      <select id="cnGsMode" style="${inp}"><option value="append">Add below existing data (matched by column name)</option><option value="replace">Replace the whole tab</option></select>
+      <div style="font-size:12px;color:#6b5e3e;margin-bottom:12px">${nRows} rows will be exported (same rows and columns as Export CSV / Excel).</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" id="cnGsCancel" class="mini-btn">Cancel</button>
+        <button type="button" id="cnGsGo" class="go-btn" style="width:auto;padding:10px 16px">Export</button></div>`;
+    const $ = id => dlg.querySelector('#' + id);
+    $('cnGsMode').value = cfg.mode === 'replace' ? 'replace' : 'append';
+    const paint = () => {
+      $('cnGsAcct').innerHTML = connected ? 'Connected as <b>' + escHtml(email || 'your Google account') + '</b> &middot; <a href="#" id="cnGsOut">Disconnect</a>' : 'Sign in once - this browser remembers it.';
+      $('cnGsSign').style.display = connected ? 'none' : '';
+      $('cnGsGo').disabled = !connected; $('cnGsCreate').disabled = !connected;
+      const o = dlg.querySelector('#cnGsOut');
+      if (o) o.onclick = async e => { e.preventDefault(); try { await fetch('/api/google/disconnect', {method:'POST', headers:{'ngrok-skip-browser-warning':'true'}}); } catch (_e) {} connected = false; email = ''; paint(); };
+    };
+    const close = v => { try { dlg.close(); } catch (_e) {} dlg.remove(); resolve(v); };
+    $('cnGsSign').onclick = async () => { await cnGsConnect(); const s2 = await cnGsStatus(); connected = !!s2.connected; email = s2.email || ''; paint(); };
+    $('cnGsCreate').onclick = async () => {
+      const b = $('cnGsCreate'); b.disabled = true;
+      try {
+        const r = await fetch('/api/google/create', {method:'POST', headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'true'}, body: JSON.stringify({title:'Cosa Nostraa - Repeat Orders', tab: $('cnGsTab').value.trim() || 'Repeat Orders'})});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) { if (j.reconnect) { connected = false; paint(); } throw new Error(j.error || 'Could not create the sheet.'); }
+        $('cnGsSheet').value = j.url || j.id;
+      } catch (e) { alert(e.message || e); }
+      b.disabled = false; paint();
+    };
+    $('cnGsCancel').onclick = () => close(null);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(null); });
+    $('cnGsGo').onclick = () => {
+      const sheet = $('cnGsSheet').value.trim();
+      if (!sheet) { alert('Paste a Google Sheet link, or tap "Create a new sheet in my Drive".'); return; }
+      const out = {sheet: sheet, tab: $('cnGsTab').value.trim() || 'Repeat Orders', mode: $('cnGsMode').value};
+      cnGsSave(out); close(out);
+    };
+    document.body.appendChild(dlg); dlg.showModal(); paint();
+  });
+}
+async function cnGoogleSheetExport(headers, rows){
+  const NL = String.fromCharCode(10);
+  if (!rows.length) { alert('No rows to export.'); return; }
+  const st = await cnGsStatus();
+  if (!st.configured) { alert('Google sign-in is not set up on the server yet.' + NL + NL + 'Ask the dashboard admin to add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (Redirect URI: ' + (st.redirect_uri || (location.origin + '/api/google/callback')) + ').'); return; }
+  const cfg = await cnGsDialog(st, rows.length);
+  if (!cfg) return;
+  if (cfg.mode === 'replace' && !confirm('This will ERASE everything in the tab "' + cfg.tab + '" and write ' + rows.length + ' rows. Continue?')) return;
+  const btn = document.getElementById('roGsBtn'), label = btn ? btn.textContent : '';
+  const CH = 4000; let res = null; const warn = [];
+  try {
+    for (let off = 0; off < rows.length; off += CH) {
+      if (btn) { btn.disabled = true; btn.textContent = 'Exporting ' + Math.min(off + CH, rows.length) + ' / ' + rows.length + ' ...'; }
+      const resp = await fetch('/api/google/export', {method:'POST', headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'true'},
+        body: JSON.stringify({sheet: cfg.sheet, tab: cfg.tab, mode: cfg.mode, headers: headers, rows: rows.slice(off, off + CH), first: off === 0, last: (off + CH) >= rows.length})});
+      const j = await resp.json().catch(() => ({}));
+      if (!resp.ok || !j.ok) throw new Error(j.error || ('HTTP ' + resp.status));
+      res = j; (j.warnings || []).forEach(w => { if (warn.indexOf(w) < 0) warn.push(w); });
+    }
+    let msg = 'Done. ' + rows.length + ' rows exported to the tab "' + cfg.tab + '"' + (res && res.title ? ' of "' + res.title + '"' : '') + '.';
+    if (warn.length) msg += NL + NL + warn.join(NL);
+    if (confirm(msg + NL + NL + 'Open the sheet now?') && res && res.url) window.open(res.url, '_blank');
+  } catch (e) {
+    alert('Export failed: ' + (e && e.message ? e.message : e) + NL + NL + 'Some rows may already be in the sheet - check it before exporting again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+/* V25.84: =IMAGE("photo url") formula for the SKU's product photo (Google Sheets shows the picture) */
+function cnImgFormula(sku){
+  const k = String(sku == null ? '' : sku).trim().toUpperCase();
+  if (!k) return '';
+  const it = _masterSkuMap[k] || _masterSkuMap[k.split(/\s+/)[0]];
+  const u = String((it && it.image_url) || '').trim();
+  if (!u || u.toLowerCase() === 'nan' || !/^https?:\/\//i.test(u)) return '';
+  return '=IMAGE("' + u.replace(/"/g, '%22') + '")';
+}
 function downloadTable(headers, data, baseName, fmtType, opts){
   ({headers, data} = augmentWithDailySTR(headers, data));
   { const aug=augmentExportWithCnName(headers,data); headers=aug.headers; data=aug.rows; }
@@ -13580,6 +13696,24 @@ function downloadTable(headers, data, baseName, fmtType, opts){
     return {serial: Math.round(Date.UTC(+m[1], +m[2]-1, +m[3]) / 86400000) + 25569, txt: (h === 'Month-Year') ? (_MON[+m[2]-1] + '-' + m[1].slice(2)) : (m[3] + '-' + m[2] + '-' + m[1]), csv: m[3] + '-' + m[2] + '-' + m[1]}; };
   if (opts && opts.dropCols && opts.dropCols.length) headers = headers.filter(h => opts.dropCols.indexOf(h) < 0);
   if (fmtType === 'sheet') { return cnxPushSheet(headers, data, opts && opts.pushPassword); }
+  if (fmtType === 'gsheet') {
+    /* V25.84: Image column right after SKU, already holding the =IMAGE() formula (Google Sheet export only - CSV / Excel unchanged) */
+    const _si = headers.indexOf('SKU');
+    if (_si >= 0 && headers.indexOf('Image') < 0) {
+      headers = headers.slice(0, _si + 1).concat(['Image'], headers.slice(_si + 1));
+      data = data.map(r => Object.assign({}, r, {Image: cnImgFormula(r.SKU)}));
+    }
+  }
+  if (fmtType === 'gsheet') {
+    /* V25.83: same rows/columns as Export; dates as yyyy-mm-dd (Month-Year as Nov-26 text) */
+    const gRows = data.map(r => headers.map(h => {
+      const v = r[h];
+      const di = _dateCols[h] ? _dInfo(h, v) : null;
+      if (di) { const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/); return (h === 'Month-Year') ? di.txt : (m ? m[1] + '-' + m[2] + '-' + m[3] : di.txt); }
+      return (v === undefined || v === null) ? '' : v;
+    }));
+    return cnGoogleSheetExport(headers, gRows);
+  }
   function downloadBlob(content, mime, filename){
     const blob = new Blob([content], {type: mime});
     const url = URL.createObjectURL(blob);
@@ -40823,6 +40957,346 @@ def _start_background_threads():
 
 # Start now (covers gunicorn import). Safe + idempotent.
 _start_background_threads()
+
+# V25.83: Sign in with Google (OAuth) -> Repeat Orders data straight into the signed-in user's own Google Sheet.
+# Needs env vars GOOGLE_OAUTH_CLIENT_ID + GOOGLE_OAUTH_CLIENT_SECRET (Google Cloud > APIs & Services > Credentials > OAuth client "Web application",
+# Authorized redirect URI = https://<your-dashboard-domain>/api/google/callback, Google Sheets API enabled). Optional: GOOGLE_OAUTH_REDIRECT_URI.
+# The user's Google refresh token is kept ONLY in their own browser (HttpOnly cookie "cn_gtok", encrypted when the `cryptography` package exists, else signed),
+# so sign-in is asked once per browser. This block is separate from the admin "Push to Google Sheet" (sales_sheet_push) which is untouched.
+import base64 as _g_b64
+import html as _g_html
+import re as _g_re
+import urllib.parse as _g_up
+from flask import redirect as _g_redirect, make_response as _g_make_response
+
+_G_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+_G_TOKEN_URL = "https://oauth2.googleapis.com/token"
+_G_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+_G_SCOPES = "openid email https://www.googleapis.com/auth/spreadsheets"
+_G_COOKIE = "cn_gtok"
+_G_ACCESS_CACHE = {}
+_G_ACCESS_LOCK = threading.Lock()
+_G_MAX_ROWS_PER_CALL = 8000
+
+
+class _GAuthError(Exception):
+    pass
+
+
+def _g_client():
+    return (os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "").strip(), os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").strip())
+
+
+def _g_redirect_uri():
+    u = os.environ.get("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+    if u:
+        return u
+    return request.host_url.rstrip("/") + "/api/google/callback"
+
+
+def _g_fernet():
+    try:
+        from cryptography.fernet import Fernet
+        key = _g_b64.urlsafe_b64encode(hashlib.sha256(("cn-gtok|" + str(app.secret_key)).encode("utf-8")).digest())
+        return Fernet(key)
+    except Exception:
+        return None
+
+
+def _g_pack(d):
+    f = _g_fernet()
+    if f:
+        return "f." + f.encrypt(json.dumps(d, separators=(",", ":")).encode("utf-8")).decode("ascii")
+    from itsdangerous import URLSafeSerializer
+    return "s." + URLSafeSerializer(str(app.secret_key), salt="cn-gtok").dumps(d)
+
+
+def _g_unpack(v):
+    try:
+        v = str(v or "")
+        if v.startswith("f."):
+            f = _g_fernet()
+            return json.loads(f.decrypt(v[2:].encode("ascii")).decode("utf-8")) if f else None
+        if v.startswith("s."):
+            from itsdangerous import URLSafeSerializer
+            return URLSafeSerializer(str(app.secret_key), salt="cn-gtok").loads(v[2:])
+    except Exception:
+        return None
+    return None
+
+
+def _g_cookie_data():
+    d = _g_unpack(request.cookies.get(_G_COOKIE, ""))
+    return d if isinstance(d, dict) and d.get("rt") else None
+
+
+def _g_access_token(rt):
+    key = hashlib.sha256(rt.encode("utf-8")).hexdigest()
+    now = time.time()
+    with _G_ACCESS_LOCK:
+        c = _G_ACCESS_CACHE.get(key)
+        if c and c[1] > now + 60:
+            return c[0]
+    cid, cs = _g_client()
+    r = requests.post(_G_TOKEN_URL, data={"client_id": cid, "client_secret": cs, "refresh_token": rt, "grant_type": "refresh_token"}, timeout=25)
+    try:
+        j = r.json()
+    except Exception:
+        j = {}
+    if r.status_code != 200 or not j.get("access_token"):
+        raise _GAuthError(str(j.get("error_description") or j.get("error") or ("HTTP %s" % r.status_code)))
+    with _G_ACCESS_LOCK:
+        if len(_G_ACCESS_CACHE) > 200:
+            _G_ACCESS_CACHE.clear()
+        _G_ACCESS_CACHE[key] = (j["access_token"], now + int(j.get("expires_in") or 3000))
+    return j["access_token"]
+
+
+def _g_sheet_id(v):
+    v = str(v or "").strip()
+    m = _g_re.search(r"/spreadsheets/d/([a-zA-Z0-9_-]+)", v)
+    if m:
+        return m.group(1)
+    return v if _g_re.fullmatch(r"[a-zA-Z0-9_-]{20,}", v) else ""
+
+
+def _g_cell(v):
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v)
+    if _g_re.fullmatch(r'=IMAGE\("https?://[^"\s]{4,1800}"\)', s):
+        return s                # product photo formula (only a plain URL inside IMAGE() is allowed)
+    if s and (s[0] in "=+@" or (s[0] == "-" and not _g_re.fullmatch(r"-?\d+(\.\d+)?", s))):
+        return "'" + s          # keep text that looks like a formula as text (no formula injection)
+    return s
+
+
+def _g_col_letter(i):
+    n, out = int(i) + 1, ""
+    while n > 0:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def _g_tab_gid(base, tok, tab):
+    meta = _g_api("GET", base + "?fields=sheets.properties(sheetId,title)", tok)
+    return next((((x.get("properties") or {}).get("sheetId")) for x in (meta.get("sheets") or []) if ((x.get("properties") or {}).get("title")) == tab), None)
+
+
+def _g_api(method, url, token, **kw):
+    r = requests.request(method, url, headers={"Authorization": "Bearer " + token}, timeout=90, **kw)
+    try:
+        j = r.json()
+    except Exception:
+        j = {}
+    if r.status_code >= 400:
+        err = (j.get("error") or {}) if isinstance(j, dict) else {}
+        msg = err.get("message") if isinstance(err, dict) else str(err)
+        raise RuntimeError("%s|%s" % (r.status_code, msg or ("HTTP %s" % r.status_code)))
+    return j
+
+
+def _g_err_response(e, email=""):
+    msg = str(e)
+    code, _, detail = msg.partition("|")
+    if isinstance(e, _GAuthError) or code == "401":
+        return jsonify({"ok": False, "reconnect": True, "error": "Google sign-in expired or was revoked. Please sign in with Google again."}), 401
+    if code == "403":
+        return jsonify({"ok": False, "error": "No edit access to this Google Sheet with the signed-in account%s. Open the sheet > Share and give this account Editor access. (%s)" % ((" (" + email + ")") if email else "", detail)}), 403
+    if code == "404":
+        return jsonify({"ok": False, "error": "Google Sheet not found - check the link."}), 404
+    if code == "429":
+        return jsonify({"ok": False, "error": "Google is rate-limiting requests. Wait a minute and try again."}), 429
+    return jsonify({"ok": False, "error": "Google Sheets error: " + (detail or msg)[:300]}), 502
+
+
+@app.route("/api/google/status")
+def api_google_status():
+    cid, cs = _g_client()
+    d = _g_cookie_data()
+    return jsonify({"configured": bool(cid and cs), "connected": bool(d), "email": (d or {}).get("email", ""), "redirect_uri": _g_redirect_uri()})
+
+
+def _g_popup_page(title, msg, ok):
+    body = ("<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>%s</title>"
+            "<body style='font-family:system-ui,sans-serif;background:#faf8f4;color:#241c0a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0'>"
+            "<div style='max-width:420px;padding:28px;text-align:center'><h2 style='margin-top:0'>%s</h2><p>%s</p><p><a href='/'>Back to dashboard</a></p></div>"
+            "<script>try{if(window.opener&&%s){window.opener.postMessage({cnGoogle:'connected'},location.origin);}}catch(e){}%s</script>"
+            % (_g_html.escape(title), _g_html.escape(title), _g_html.escape(msg), "true" if ok else "false", "setTimeout(function(){window.close()},900);" if ok else ""))
+    resp = _g_make_response(body)
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    return resp
+
+
+@app.route("/api/google/login")
+def api_google_login():
+    cid, cs = _g_client()
+    if not (cid and cs):
+        return _g_popup_page("Google sign-in is not set up", "The dashboard admin must add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET on the server.", False)
+    state = uuid.uuid4().hex
+    session["g_oauth_state"] = state
+    q = {"client_id": cid, "redirect_uri": _g_redirect_uri(), "response_type": "code", "scope": _G_SCOPES,
+         "access_type": "offline", "prompt": "consent select_account", "include_granted_scopes": "true", "state": state}
+    return _g_redirect(_G_AUTH_URL + "?" + _g_up.urlencode(q))
+
+
+@app.route("/api/google/callback")
+def api_google_callback():
+    if request.args.get("error"):
+        return _g_popup_page("Google sign-in cancelled", "Google said: " + str(request.args.get("error")), False)
+    st = session.pop("g_oauth_state", None)
+    if not st or st != request.args.get("state", ""):
+        return _g_popup_page("Sign-in failed", "Session check failed. Close this window and try again.", False)
+    code = request.args.get("code", "")
+    cid, cs = _g_client()
+    try:
+        r = requests.post(_G_TOKEN_URL, data={"code": code, "client_id": cid, "client_secret": cs, "redirect_uri": _g_redirect_uri(), "grant_type": "authorization_code"}, timeout=25)
+        j = r.json()
+    except Exception as e:
+        return _g_popup_page("Sign-in failed", "Could not reach Google: " + str(e)[:120], False)
+    if r.status_code != 200 or not j.get("refresh_token"):
+        return _g_popup_page("Sign-in failed", str(j.get("error_description") or j.get("error") or "Google did not return a refresh token."), False)
+    email = ""
+    try:
+        seg = str(j.get("id_token", "")).split(".")[1]
+        email = json.loads(_g_b64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4)).decode("utf-8")).get("email", "")
+    except Exception:
+        pass
+    resp = _g_popup_page("Google account connected", "Connected%s. You can close this window." % ((" as " + email) if email else ""), True)
+    resp.set_cookie(_G_COOKIE, _g_pack({"rt": j["refresh_token"], "email": email}), max_age=60 * 60 * 24 * 365,
+                    httponly=True, secure=bool(DEPLOY_HOST), samesite="Lax", path="/")
+    return resp
+
+
+@app.route("/api/google/disconnect", methods=["POST"])
+def api_google_disconnect():
+    d = _g_cookie_data()
+    if d:
+        try:
+            requests.post(_G_REVOKE_URL, data={"token": d["rt"]}, timeout=10)
+        except Exception:
+            pass
+    resp = jsonify({"ok": True})
+    resp.delete_cookie(_G_COOKIE, path="/")
+    return resp
+
+
+@app.route("/api/google/create", methods=["POST"])
+def api_google_create():
+    d = _g_cookie_data()
+    if not d:
+        return jsonify({"ok": False, "reconnect": True, "error": "Sign in with Google first."}), 401
+    j = request.get_json(silent=True) or {}
+    title = str(j.get("title") or "Cosa Nostraa - Repeat Orders").strip()[:120]
+    tab = str(j.get("tab") or "Repeat Orders").strip()[:100] or "Repeat Orders"
+    try:
+        tok = _g_access_token(d["rt"])
+        res = _g_api("POST", "https://sheets.googleapis.com/v4/spreadsheets", tok,
+                     json={"properties": {"title": title}, "sheets": [{"properties": {"title": tab}}]})
+        return jsonify({"ok": True, "id": res.get("spreadsheetId"), "url": res.get("spreadsheetUrl")})
+    except Exception as e:
+        return _g_err_response(e, d.get("email", ""))
+
+
+@app.route("/api/google/export", methods=["POST"])
+def api_google_export():
+    d = _g_cookie_data()
+    if not d:
+        return jsonify({"ok": False, "reconnect": True, "error": "Sign in with Google first."}), 401
+    j = request.get_json(silent=True) or {}
+    sid = _g_sheet_id(j.get("sheet"))
+    if not sid:
+        return jsonify({"ok": False, "error": "Paste a valid Google Sheet link."}), 400
+    tab = str(j.get("tab") or "Repeat Orders").strip()[:100] or "Repeat Orders"
+    mode = "replace" if j.get("mode") == "replace" else "append"
+    headers = [str(h) for h in (j.get("headers") or [])][:200]
+    rows = j.get("rows") or []
+    if not headers or not isinstance(rows, list):
+        return jsonify({"ok": False, "error": "No data to export."}), 400
+    if len(rows) > _G_MAX_ROWS_PER_CALL:
+        return jsonify({"ok": False, "error": "Too many rows in one request."}), 400
+    first = bool(j.get("first"))
+    qtab = "'" + tab.replace("'", "''") + "'"
+    enc = lambda x: _g_up.quote(x, safe="")
+    base = "https://sheets.googleapis.com/v4/spreadsheets/" + sid
+    warnings = []
+    try:
+        tok = _g_access_token(d["rt"])
+        sheet_title = ""
+        if first:
+            meta = _g_api("GET", base + "?fields=properties.title,sheets.properties.title", tok)
+            sheet_title = (meta.get("properties") or {}).get("title", "")
+            titles = [((x.get("properties") or {}).get("title", "")) for x in (meta.get("sheets") or [])]
+            if tab not in titles:
+                _g_api("POST", base + ":batchUpdate", tok, json={"requests": [{"addSheet": {"properties": {"title": tab}}}]})
+            if mode == "replace":
+                _g_api("POST", base + "/values/" + enc(qtab) + ":clear", tok, json={})
+        hdr = _g_api("GET", base + "/values/" + enc(qtab + "!1:1"), tok)
+        existing = [str(x).strip() for x in ((hdr.get("values") or [[]])[0] if hdr.get("values") else [])]
+        while existing and not existing[-1]:
+            existing.pop()
+        if not existing:
+            _g_api("PUT", base + "/values/" + enc(qtab + "!A1") + "?valueInputOption=USER_ENTERED", tok, json={"values": [headers]})
+            existing = list(headers)
+        # Sheet already has a header row but no "Image" column -> add one right after SKU (header + blank cells for old rows), so photos always come with the data.
+        _low = [x.strip().lower() for x in existing]
+        if first and "image" in [h.strip().lower() for h in headers] and "image" not in _low and "sku" in _low:
+            try:
+                _ps = _low.index("sku")
+                _gid = _g_tab_gid(base, tok, tab)
+                if _gid is not None:
+                    _g_api("POST", base + ":batchUpdate", tok, json={"requests": [{"insertDimension": {"range": {"sheetId": _gid, "dimension": "COLUMNS", "startIndex": _ps + 1, "endIndex": _ps + 2}, "inheritFromBefore": False}}]})
+                    _g_api("PUT", base + "/values/" + enc(qtab + "!" + _g_col_letter(_ps + 1) + "1") + "?valueInputOption=USER_ENTERED", tok, json={"values": [["Image"]]})
+                    existing.insert(_ps + 1, "Image")
+                    warnings.append('An "Image" column was added right after SKU in your sheet (older rows keep that cell blank).')
+            except Exception:
+                pass
+        if [x.strip().lower() for x in existing] == [x.strip().lower() for x in headers]:
+            out = [[_g_cell(c) for c in (r if isinstance(r, list) else [])] for r in rows]
+        else:
+            pos = {}
+            for i, h in enumerate(headers):
+                pos.setdefault(h.strip().lower(), i)
+            idxs = [pos.get(x.strip().lower()) if x.strip() else None for x in existing]
+            out = []
+            for r in rows:
+                r = r if isinstance(r, list) else []
+                out.append([_g_cell(r[i]) if (i is not None and i < len(r)) else "" for i in idxs])
+            if first:
+                missing = [h for h in headers if h.strip().lower() not in {x.strip().lower() for x in existing}]
+                if missing:
+                    warnings.append("Columns not in the sheet's header row were skipped: " + ", ".join(missing[:12]))
+                blank = [x for x in existing if x.strip() and x.strip().lower() not in pos]
+                if blank:
+                    warnings.append("Sheet columns with no matching data were left blank: " + ", ".join(blank[:12]))
+        if out:
+            ares = _g_api("POST", base + "/values/" + enc(qtab + "!A1") + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", tok, json={"values": out})
+            # Image column: make the photos visible (taller rows, wider column). Best effort - never fails the export.
+            try:
+                img_col = next((i for i, x in enumerate(existing) if x.strip().lower() == "image"), None)
+                m = _g_re.search(r"!([A-Z]+)(\d+):([A-Z]+)(\d+)$", str(((ares.get("updates") or {}).get("updatedRange")) or ""))
+                if img_col is not None and m:
+                    meta2 = _g_api("GET", base + "?fields=sheets.properties(sheetId,title)", tok)
+                    gid = next((((x.get("properties") or {}).get("sheetId")) for x in (meta2.get("sheets") or []) if ((x.get("properties") or {}).get("title")) == tab), None)
+                    if gid is not None:
+                        reqs = [{"updateDimensionProperties": {"range": {"sheetId": gid, "dimension": "ROWS", "startIndex": int(m.group(2)) - 1, "endIndex": int(m.group(4))},
+                                                              "properties": {"pixelSize": 90}, "fields": "pixelSize"}}]
+                        if first:
+                            reqs.append({"updateDimensionProperties": {"range": {"sheetId": gid, "dimension": "COLUMNS", "startIndex": img_col, "endIndex": img_col + 1},
+                                                                      "properties": {"pixelSize": 100}, "fields": "pixelSize"}})
+                        _g_api("POST", base + ":batchUpdate", tok, json={"requests": reqs})
+            except Exception:
+                pass
+        return jsonify({"ok": True, "written": len(out), "tab": tab, "warnings": warnings, "title": sheet_title,
+                        "url": "https://docs.google.com/spreadsheets/d/" + sid + "/edit"})
+    except Exception as e:
+        return _g_err_response(e, d.get("email", ""))
+
 
 # V25.78: Push to Google Sheet (needs GOOGLE_SERVICE_ACCOUNT_JSON + SALES_SHEET_ID env vars)
 try:
