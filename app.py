@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.89 (BULK TAB: new "Custom Price" box next to MRP for every SKU. If a custom price is typed it is used for that SKU (line total, summary and the exported PDF quotation, in the same MRP column - the column name stays MRP); if left blank the All Product MRP is used. Nothing else changed)
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
 # Cosa Nostraa — V25.87 (REPEAT ORDERS: "Export to Google Sheet" (Sign in with Google) feature removed completely - button, client code and /api/google/* routes. Export CSV / Excel and the admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.86 (REPEAT ORDERS: "Copy for Google Sheets" button and its code removed. Export CSV / Excel / Export to Google Sheet / admin Push to Google Sheet unchanged)
@@ -10578,6 +10579,7 @@ let imgB64 = null;
 let bulkFinderImgB64 = null;
 let bulkComboRows = [];
 let bulkMissingSkus = [];
+let bulkCustomPrice = {};
 let _bulkSkuLookup = {};
 let _roExactSkuLookup = {}; // Repeat export: compact full SKU -> exact master item (no base-SKU fallback)
 
@@ -26214,6 +26216,17 @@ function bulkPriceOf(item){
   return Number(item.bulk_mrp_n) || 0;
 }
 
+function bulkCustomPriceOf(sku){
+  const v = Number(bulkCustomPrice[String(sku || '').toUpperCase()]);
+  return (Number.isFinite(v) && v > 0) ? v : 0;
+}
+
+function bulkEffectivePrice(item){
+  if (!item) return 0;
+  const custom = bulkCustomPriceOf(item.sku);
+  return custom > 0 ? custom : bulkPriceOf(item);
+}
+
 function bulkFindItem(rawSku){
   const cleanSku = String(rawSku || '').trim().replace(/^['"]+|['"]+$/g, '').toUpperCase();
   if (!cleanSku) return null;
@@ -26290,7 +26303,15 @@ function bulkUpdateQty(sku, value){
   bulkRenderCombo();
 }
 
+function bulkUpdateCustomPrice(sku, value){
+  const key = String(sku || '').toUpperCase();
+  const v = Number(String(value || '').replace(/,/g, ''));
+  if (Number.isFinite(v) && v > 0) bulkCustomPrice[key] = v; else delete bulkCustomPrice[key];
+  bulkRenderCombo();
+}
+
 function bulkRemoveSku(sku){
+  delete bulkCustomPrice[String(sku || '').toUpperCase()];
   bulkComboRows = bulkComboRows.filter(r => String(r.sku).toUpperCase() !== String(sku).toUpperCase());
   bulkRenderCombo();
 }
@@ -26298,6 +26319,7 @@ function bulkRemoveSku(sku){
 function bulkClearCombo(){
   bulkComboRows = [];
   bulkMissingSkus = [];
+  bulkCustomPrice = {};
   const ta = document.getElementById('bulkSkuInput'); if (ta) ta.value = '';
   const di = document.getElementById('bulkDiscount'); if (di) di.value = '0';
   const fi = document.getElementById('bulkUploadFile'); if (fi) fi.value = '';
@@ -26336,7 +26358,7 @@ async function bulkExportPDF(){
     const item = bulkFindItem(r.sku);
     if (!item) return null;
     const qty = Math.max(1, Math.round(Number(r.qty) || 1));
-    const basePrice = bulkPriceOf(item);
+    const basePrice = bulkEffectivePrice(item);
     return {
       sku: String(item.sku || r.sku || '').trim(),
       product_name: String(item.sku_name || '').trim(),
@@ -26410,9 +26432,10 @@ function bulkRenderCombo(forcedMessage){
   const rows = (bulkComboRows || []).map(r => {
     const item = bulkFindItem(r.sku);
     const qty = Math.max(1, Math.round(Number(r.qty) || 1));
-    const price = bulkPriceOf(item);
+    const mrpBase = bulkPriceOf(item);
+    const price = bulkEffectivePrice(item);
     const stock = Math.max(0, _opsNum(item && item.inv_stock));
-    return {item, sku:r.sku, qty, stock, price, line:price*qty};
+    return {item, sku:r.sku, qty, stock, price, mrpBase, custom:bulkCustomPriceOf(item && item.sku), line:price*qty};
   }).filter(r => r.item && cnxItemMatchesGlobalCn(r.item));
 
   const pieces = rows.reduce((s,r) => s + r.qty, 0);
@@ -26455,19 +26478,20 @@ function bulkRenderCombo(forcedMessage){
       <td><div class="bulk-product-name">${escHtml(skuLabel(it.sku, it.sku_name))}</div><div class="bulk-product-meta">SKU: ${escHtml(skuCodeWithFlag(it.sku))}${it.taxon ? ' · '+escHtml(it.taxon) : ''}</div>${priceSource}</td>
       <td style="width:115px"><input class="bulk-qty" type="number" min="1" step="1" value="${r.qty}" data-sku="${escHtml(it.sku)}" onchange="bulkUpdateQty(this.dataset.sku,this.value)"></td>
       <td class="bulk-money" style="width:115px;color:${r.stock>0?'#15803d':'#b91c1c'}"><b>${Math.round(r.stock).toLocaleString('en-IN')}</b></td>
-      <td class="bulk-money" style="width:145px">${bulkFmtMoney(r.price)}</td>
+      <td class="bulk-money" style="width:145px">${bulkFmtMoney(r.mrpBase)}</td>
+      <td style="width:150px;text-align:right"><input class="bulk-qty" type="number" min="0" step="0.01" placeholder="Custom price" style="width:125px;${r.custom>0?'border-color:#b8960c;background:#fffaf0':''}" value="${r.custom>0?r.custom:''}" data-sku="${escHtml(it.sku)}" onchange="bulkUpdateCustomPrice(this.dataset.sku,this.value)"></td>
       <td class="bulk-money" style="width:155px;color:#15803d">${bulkFmtMoney(r.line)}</td>
       <td style="width:105px;text-align:center"><button class="bulk-remove" data-sku="${escHtml(it.sku)}" onclick="bulkRemoveSku(this.dataset.sku)">Remove</button></td>
     </tr>`;
   }).join('');
 
   host.innerHTML = `<table class="bulk-table">
-    <thead><tr><th style="width:104px">Photo</th><th>SKU / Product</th><th style="width:115px">Qty</th><th style="width:115px;text-align:right">Inv Stock</th><th style="width:145px;text-align:right">MRP</th><th style="width:155px;text-align:right">Line Total</th><th style="width:105px;text-align:center">Action</th></tr></thead>
+    <thead><tr><th style="width:104px">Photo</th><th>SKU / Product</th><th style="width:115px">Qty</th><th style="width:115px;text-align:right">Inv Stock</th><th style="width:145px;text-align:right">MRP</th><th style="width:150px;text-align:right">Custom Price</th><th style="width:155px;text-align:right">Line Total</th><th style="width:105px;text-align:center">Action</th></tr></thead>
     <tbody>${body}</tbody>
     <tfoot>
-      <tr><td colspan="5" style="text-align:right">Original Total</td><td class="bulk-money">${bulkFmtMoney(original)}</td><td></td></tr>
-      <tr><td colspan="5" style="text-align:right">Discount (${discount.toLocaleString('en-IN',{maximumFractionDigits:1})}%)</td><td class="bulk-money">- ${bulkFmtMoney(discountAmount)}</td><td></td></tr>
-      <tr><td colspan="5" style="text-align:right">Final Combo Price</td><td class="bulk-money">${bulkFmtMoney(finalTotal)}</td><td></td></tr>
+      <tr><td colspan="6" style="text-align:right">Original Total</td><td class="bulk-money">${bulkFmtMoney(original)}</td><td></td></tr>
+      <tr><td colspan="6" style="text-align:right">Discount (${discount.toLocaleString('en-IN',{maximumFractionDigits:1})}%)</td><td class="bulk-money">- ${bulkFmtMoney(discountAmount)}</td><td></td></tr>
+      <tr><td colspan="6" style="text-align:right">Final Combo Price</td><td class="bulk-money">${bulkFmtMoney(finalTotal)}</td><td></td></tr>
     </tfoot>
   </table>`;
 }
