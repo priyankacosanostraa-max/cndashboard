@@ -1,4 +1,5 @@
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
+# Cosa Nostraa — V25.89 (NEW TAB "Sales History": WIP Receive sheet rows from Jan 2026 (order no. + order channel) -> table SKU / Image / Received Qty / Total Sold (individual + in CMB, in the matching sales channel, from the SKU's first received date) / Balance Qty (received - sold) / Inv Stock. Filters: Received Month (multi-select), Channel (multi-select; Customer / Designer / Custom orders = Purchase, others match by name), SKU search. Export CSV. Nothing else changed)
 # Cosa Nostraa — V25.88 (REPEAT ORDERS > SKU PIVOT table: new "MRP" column right after the SKU (image + name) column, showing the SKU MRP from All Product. Display only - exports and the admin Push to Google Sheet are not touched)
 # Cosa Nostraa — V25.87 (REPEAT ORDERS: "Export to Google Sheet" (Sign in with Google) feature removed completely - button, client code and /api/google/* routes. Export CSV / Excel and the admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.86 (REPEAT ORDERS: "Copy for Google Sheets" button and its code removed. Export CSV / Excel / Export to Google Sheet / admin Push to Google Sheet unchanged)
@@ -8409,6 +8410,7 @@ select.lg-in option{background:#fff;color:#1a1610}
     <button class="menu-item" id="m2" onclick="showTab('matrix')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V4h4v16M16 20v-7h4v7M3 20h18"/></svg></span><span>Overall Details</span></button>
     <button class="menu-item" id="m3" onclick="showTab('repeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="m17 3 4 4-4 4M21 7H7a4 4 0 0 0-4 4v1M7 21l-4-4 4-4M3 17h14a4 4 0 0 0 4-4v-1"/></svg></span><span>Repeat Orders</span></button>
     <button class="menu-item" id="m37" onclick="showTab('consumerrepeat')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5S14 15.5 14.5 19M12.5 19c.4-2.8 2.1-4.6 4.6-4.6 2.2 0 3.7 1.4 4.4 4.1"/><path d="m16 3 2 2-2 2M18 5h-4"/></svg></span><span>Repeat Customers</span><span style="margin-left:auto;padding:2px 6px;border-radius:999px;background:#8a611b;color:#fff;font-size:7px;font-weight:900">1Y</span></button>
+    <button class="menu-item" id="m41" onclick="showTab('saleshistory')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2"/></svg></span><span>Sales History</span></button>
     <button class="menu-item" id="m31" onclick="showTab('salescomparison')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 20V11h4v9M10 20V5h4v15M16 20v-6h4v6M3 20h18"/><path d="m5 8 5-4 4 3 5-5"/></svg></span><span>Sales Comparison</span></button>
     <button class="menu-item" id="m27" onclick="showTab('salesanomaly')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 15l4-4 3 2 5-6M16 7h3v3"/></svg></span><span>Sales Anomaly</span></button>
     <button class="menu-item" id="m28" onclick="showTab('concentration')"><span class="cn-menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/></svg></span><span>Sales Concentration</span></button>
@@ -10093,6 +10095,49 @@ select.lg-in option{background:#fff;color:#1a1610}
     <div id="wtInfo" class="small-note" style="margin:0 2px 10px"></div>
     <div id="wtSummary" class="ops-kpis"></div>
     <div id="wtContent" class="ops-table-wrap"></div>
+  </div>
+  <div id="vSalesHistory" class="ops-page" style="display:none">
+    <div class="ops-head">
+      <div>
+        <div class="ops-title">Sales History</div>
+        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold, counted in the sales channel that matches the order channel (Customer / Designer / Custom orders = Purchase, Website = Website, Marketplace = ECom, SOR = SOR, Store = Store; any other channel such as New Ordering = all channels), from the SKU's first received date in this view up to today. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
+      </div>
+      <div class="ops-actions">
+        <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="resetSalesHistoryFilters()">Reset Filters</button>
+        <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px" onclick="loadSalesHistory(true)">Refresh</button>
+        <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px;background:#2f6f3e" onclick="exportSalesHistory()">Export CSV</button>
+      </div>
+    </div>
+    <div class="ops-filters">
+      <div class="fc"><label class="fl">Received Month</label>
+        <div class="cs-dd sh-dd" id="shMonthDD" data-all="All Months">
+          <button type="button" class="fs cs-dd-btn" onclick="shDdToggle(event,'shMonthDD')"><span class="ms-label">All Months</span><span class="cs-dd-caret">&#9662;</span></button>
+          <div class="cs-dd-panel" style="display:none">
+            <input class="fi ms-search" placeholder="Search..." oninput="shDdFilter('shMonthDD')" autocomplete="off">
+            <div class="cs-dd-actions">
+              <button type="button" class="mini-btn" onclick="shDdSelectVisible('shMonthDD')">Select Visible</button>
+              <button type="button" class="mini-btn" onclick="shDdClear('shMonthDD')">Clear</button>
+            </div>
+            <div class="cs-dd-list"></div>
+          </div>
+        </div></div>
+      <div class="fc"><label class="fl">Channel</label>
+        <div class="cs-dd sh-dd" id="shChanDD" data-all="All Channels">
+          <button type="button" class="fs cs-dd-btn" onclick="shDdToggle(event,'shChanDD')"><span class="ms-label">All Channels</span><span class="cs-dd-caret">&#9662;</span></button>
+          <div class="cs-dd-panel" style="display:none">
+            <input class="fi ms-search" placeholder="Search..." oninput="shDdFilter('shChanDD')" autocomplete="off">
+            <div class="cs-dd-actions">
+              <button type="button" class="mini-btn" onclick="shDdSelectVisible('shChanDD')">Select Visible</button>
+              <button type="button" class="mini-btn" onclick="shDdClear('shChanDD')">Clear</button>
+            </div>
+            <div class="cs-dd-list"></div>
+          </div>
+        </div></div>
+      <div class="fc"><label class="fl">Search SKU / Name</label><input class="fi" id="shSearch" placeholder="Search SKU..." oninput="renderSalesHistory_d()"></div>
+    </div>
+    <div id="shInfo" class="small-note" style="margin:0 2px 10px"></div>
+    <div id="shSummary" class="ops-kpis"></div>
+    <div id="shContent" class="ops-table-wrap"></div>
   </div>
   <div id="vRamyana" class="ops-page" style="display:none">
     <div class="ops-head">
@@ -12196,6 +12241,7 @@ const MENU_TAB_META = {
   m13: {name:"Production",       desc:"Orders, received quantity, balance and delivery."},
   m38: {name:"WIP Receive",      desc:"Date-wise SKUs received from production with image, received quantity and date filter."},
   m39: {name:"Ramayana", desc:"Ramayana SKU sales and stock, including sales through CMBs."},
+  m41: {name:"Sales History", desc:"SKUs received from production since Jan 2026 vs units sold (individual + in CMB), balance and stock, month and channel wise."},
   m40: {name:"Website Best Sellers", desc:"Website child SKUs with 5+ units sold in the last 30 days."},
   m16: {name:"Customer Risk",    desc:"Customers whose buying activity is falling."},
   m18: {name:"Categories",       desc:"Category-wise SKUs, quantity and revenue."},
@@ -18775,6 +18821,232 @@ async function exportWebTop50Excel(){
   } catch (e) { alert('Excel export failed: ' + ((e && e.message) || e)); }
 }
 window.renderWebTop50 = renderWebTop50; window.renderWebTop50_d = renderWebTop50_d; window.resetWebTop50Filters = resetWebTop50Filters; window.exportWebTop50Excel = exportWebTop50Excel;
+/* ── SALES HISTORY TAB ──
+   WIP Receive sheet rows (receipt date, SKU, Order No., order channel) from Jan 2026.
+   Received Qty = quantity received (by receipt month + order channel filters).
+   Total Sold = Individual + In CMB sold, only in the sales channel that matches the order channel, from the SKU's first received date in this view up to today.
+   Balance Qty = Received Qty - Total Sold.  Inv Stock = current stock of the SKU. */
+const SH_START = '2026-01-01';
+const _SH_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let _shRows = [], _shLoaded = false, _shLoading = false, _shWarn = '', _shShownRows = [], _shRetry = 0, _shTimer = null;
+function _shKey(v){ return String(v == null ? '' : v).trim().toUpperCase(); }
+function _shNum(v){ return Math.round(Number(v) || 0).toLocaleString('en-IN'); }
+function _shFmtDate(iso){ const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (m[3] + '-' + _SH_MON[Number(m[2]) - 1] + '-' + m[1]) : (iso || ''); }
+/* WIP order channel -> sales (business) channel. Customer / Designer / Custom orders = Purchase (B2B). Anything not matching (e.g. New Ordering) = '*' = all sales channels. */
+function _shSalesGroup(ch){
+  const t = String(ch || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!t) return '*';
+  if (/marketplace|e-?com|amazon|myntra|nykaa|flipkart|ajio|tata|blinkit|instamart/.test(t)) return 'Ecom';
+  if (/website|d2c/.test(t)) return 'D2C';
+  if (/(^|[^a-z])s\.?o\.?r([^a-z]|$)|\bsis\b/.test(t)) return 'SOR';
+  if (/store/.test(t)) return 'Store';
+  if (/bulk/.test(t)) return 'Bulk';
+  if (/exhibition/.test(t)) return 'Exhibition';
+  if (/customer|designer|custom|purchase/.test(t)) return 'B2B';
+  return '*';
+}
+/* multi-select dropdowns (own helpers - Repeat Orders ones are left untouched) */
+function _shDd(id){ return document.getElementById(id); }
+function shDdChecked(id){ const dd = _shDd(id); return dd ? Array.from(dd.querySelectorAll('.cs-dd-list input:checked')).map(c => c.value) : []; }
+function shDdLabel(id){
+  const dd = _shDd(id); if (!dd) return;
+  const lb = dd.querySelector('.ms-label'); if (!lb) return;
+  const names = Array.from(dd.querySelectorAll('.cs-dd-list input:checked')).map(c => String((c.closest('label') && c.closest('label').textContent) || c.value).trim());
+  lb.textContent = names.length === 0 ? (dd.dataset.all || 'All') : (names.length === 1 ? names[0] : names.length + ' selected');
+}
+function shDdCloseAll(except){
+  document.querySelectorAll('#vSalesHistory .sh-dd').forEach(dd => {
+    if (dd.id === except) return;
+    const pn = dd.querySelector('.cs-dd-panel'); if (pn) pn.style.display = 'none';
+    const fc = dd.closest('.fc'); if (fc) fc.classList.remove('ry-open');
+  });
+}
+function shDdToggle(ev, id){
+  if (ev) ev.stopPropagation();
+  const dd = _shDd(id); if (!dd) return;
+  const pn = dd.querySelector('.cs-dd-panel'); if (!pn) return;
+  const open = pn.style.display === 'none';
+  shDdCloseAll(open ? id : '');
+  pn.style.display = open ? 'block' : 'none';
+  const fc = dd.closest('.fc'); if (fc) fc.classList.toggle('ry-open', open);
+  if (open) { const q = dd.querySelector('.ms-search'); if (q) { q.value = ''; shDdFilter(id); q.focus(); } }
+}
+function shDdFilter(id){
+  const dd = _shDd(id); if (!dd) return;
+  const q = (dd.querySelector('.ms-search') ? dd.querySelector('.ms-search').value : '').trim().toLowerCase();
+  dd.querySelectorAll('.cs-dd-list label').forEach(l => { l.style.display = (!q || l.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none'; });
+}
+function shDdSelectVisible(id){
+  const dd = _shDd(id); if (!dd) return;
+  dd.querySelectorAll('.cs-dd-list label').forEach(l => { if (l.style.display === 'none') return; const c = l.querySelector('input'); if (c) c.checked = true; });
+  shFilterChanged();
+}
+function shDdClear(id){
+  const dd = _shDd(id); if (!dd) return;
+  dd.querySelectorAll('.cs-dd-list input:checked').forEach(c => { c.checked = false; });
+  shFilterChanged();
+}
+function shFilterChanged(){ shDdLabel('shMonthDD'); shDdLabel('shChanDD'); renderSalesHistory(); }
+document.addEventListener('click', function(ev){
+  const t = ev.target;
+  if (!t || !t.closest || !t.closest('#vSalesHistory .sh-dd')) shDdCloseAll('');
+});
+function _shUsableRow(r){ return r && !r.norecv && r.date && r.date >= SH_START && (Number(r.qty) || 0) !== 0; }
+function _shFillOptions(){
+  const months = new Set(), chans = new Set(); let blank = false;
+  _shRows.forEach(r => {
+    if (!_shUsableRow(r)) return;
+    months.add(String(r.date).slice(0, 7));
+    const c = String(r.channel || '').trim();
+    if (c) chans.add(c); else blank = true;
+  });
+  const fill = (id, items) => {
+    const dd = _shDd(id); if (!dd) return;
+    const list = dd.querySelector('.cs-dd-list'); if (!list) return;
+    const on = new Set(shDdChecked(id));
+    list.innerHTML = items.map(it => '<label class="type-opt"><input type="checkbox" value="' + escHtml(it[0]) + '"' + (on.has(it[0]) ? ' checked' : '') + ' onchange="shFilterChanged()"><span>' + escHtml(it[1]) + '</span></label>').join('') || '<span class="small-note">No options</span>';
+    shDdLabel(id);
+  };
+  fill('shMonthDD', Array.from(months).sort().map(m => [m, _SH_MON[Number(m.slice(5, 7)) - 1] + '-' + m.slice(0, 4)]));
+  const chItems = Array.from(chans).sort((a, b) => a.localeCompare(b)).map(c => [c, c]);
+  if (blank) chItems.push(['__blank__', '(No Channel)']);
+  fill('shChanDD', chItems);
+}
+function _shItem(sku){
+  const key = _opsSkuKey(sku);
+  let it = _masterSkuMap[key];
+  if (!it) { const probe = {sku: sku}; const c = roExactSkuItem(probe); if (c && c !== probe) it = c; }
+  return it || null;
+}
+function _shBuild(){
+  const months = new Set(shDdChecked('shMonthDD')), chans = new Set(shDdChecked('shChanDD'));
+  const agg = new Map();
+  _shRows.forEach(r => {
+    if (!_shUsableRow(r)) return;
+    if (months.size && !months.has(String(r.date).slice(0, 7))) return;
+    const ch = String(r.channel || '').trim();
+    if (chans.size && !chans.has(ch || '__blank__')) return;
+    const k = _shKey(r.sku); if (!k) return;
+    let a = agg.get(k);
+    if (!a) { a = {sku: k, recv: 0, first: r.date, byCh: new Map(), groups: new Set()}; agg.set(k, a); }
+    const q = Number(r.qty) || 0;
+    a.recv += q;
+    if (r.date < a.first) a.first = r.date;
+    const label = ch || '(No Channel)';
+    a.byCh.set(label, (a.byCh.get(label) || 0) + q);
+    a.groups.add(_shSalesGroup(ch));
+  });
+  const rows = [];
+  agg.forEach(a => {
+    const it = _shItem(a.sku);
+    let ind = 0, inc = 0;
+    if (it) {
+      const chList = a.groups.has('*') ? [] : Array.from(a.groups);
+      const sp = cnxSoldSplit(it, {channels: chList, businessChannel: true, d1: a.first}, {});
+      ind = Number(sp.individual.sold) || 0;
+      inc = Number(sp.inCmb.sold) || 0;
+    }
+    const img = it && it.image_url ? String(it.image_url).trim() : '';
+    const chText = Array.from(a.byCh.entries()).sort((x, y) => (y[1] - x[1]) || x[0].localeCompare(y[0])).map(e => e[0] + ': ' + _shNum(e[1]));
+    rows.push({sku: a.sku, name: it ? String(it.sku_name || '') : '', img: (img && img.toLowerCase() !== 'nan') ? img : '',
+      recv: a.recv, ind: ind, inc: inc, sold: ind + inc, bal: a.recv - (ind + inc),
+      stock: it ? (Number(it.inv_stock) || 0) : 0, first: a.first, chText: chText});
+  });
+  rows.sort((x, y) => (y.recv - x.recv) || x.sku.localeCompare(y.sku));
+  return rows;
+}
+function _shFiltered(){
+  const q = ((_shDd('shSearch') || document.getElementById('shSearch') || {}).value || '').trim().toLowerCase();
+  const rows = _shBuild();
+  return q ? rows.filter(r => (r.sku + ' ' + r.name).toLowerCase().indexOf(q) >= 0) : rows;
+}
+function loadSalesHistory(force){
+  const host = document.getElementById('shContent');
+  if (!force && _shLoaded) { renderSalesHistory(); return Promise.resolve(); }
+  if (!force && typeof _wiprLoaded !== 'undefined' && _wiprLoaded && Array.isArray(_wiprRows) && _wiprRows.length) {
+    _shRows = _wiprRows; _shLoaded = true; _shWarn = ''; _shFillOptions(); renderSalesHistory(); return Promise.resolve();
+  }
+  if (_shLoading) return Promise.resolve();
+  _shLoading = true;
+  if (host && !_shLoaded) host.innerHTML = '<div class="ops-empty">Loading WIP received data...</div>';
+  return fetch('/api/wip-receive?fresh=' + (force ? '1' : '0') + '&_=' + Date.now(), {cache: 'no-store', headers: {'ngrok-skip-browser-warning': 'true'}})
+    .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+    .then(d => {
+      if (d.error) throw new Error(d.error);
+      _shRows = Array.isArray(d.rows) ? d.rows : []; _shLoaded = true; _shWarn = d.warning || '';
+      _shFillOptions(); renderSalesHistory();
+    })
+    .catch(e => { if (host) host.innerHTML = '<div class="ops-empty">Failed: ' + escHtml((e && e.message) || e) + '</div>'; })
+    .then(() => { _shLoading = false; });
+}
+function renderSalesHistory(){
+  const host = document.getElementById('shContent'); if (!host) return;
+  if (!_shLoaded) { loadSalesHistory(false); return; }
+  if (!master || !master.length) {
+    host.innerHTML = '<div class="ops-empty">Loading data...</div>';
+    if (_shRetry < 40) { _shRetry++; clearTimeout(_shTimer); _shTimer = setTimeout(() => { if (currentTab === 'saleshistory') renderSalesHistory(); }, 1500); }
+    return;
+  }
+  _shRetry = 0;
+  const rows = _shFiltered();
+  _shShownRows = rows;
+  const sm = k => rows.reduce((a, r) => a + (r[k] || 0), 0);
+  const kpi = (l, v, s) => '<div class="ops-kpi"><div class="ops-kpi-label">' + l + '</div><div class="ops-kpi-value">' + v + '</div><div class="ops-kpi-sub">' + s + '</div></div>';
+  const mSel = shDdChecked('shMonthDD'), cSel = shDdChecked('shChanDD');
+  const sumHost = document.getElementById('shSummary');
+  if (sumHost) sumHost.innerHTML = kpi('SKUs', _shNum(rows.length), 'Received in the selection')
+    + kpi('Received Qty', _shNum(sm('recv')), 'From WIP Receive sheet')
+    + kpi('Total Sold', _shNum(sm('sold')), 'Individual + In CMB')
+    + kpi('Balance Qty', _shNum(sm('bal')), 'Received - Sold')
+    + kpi('Inv Stock', _shNum(sm('stock')), 'Current stock of these SKUs');
+  const info = document.getElementById('shInfo');
+  if (info) {
+    info.textContent = (_shWarn ? _shWarn + '  |  ' : '') + 'Received from ' + _shFmtDate(SH_START) + '  |  Months: ' + (mSel.length ? mSel.length + ' selected' : 'All') + '  |  Channels: ' + (cSel.length ? cSel.length + ' selected' : 'All') + '  |  Sold counted from each SKU\'s first received date to today';
+    info.style.color = _shWarn ? '#b3261e' : '';
+  }
+  if (!rows.length) { host.innerHTML = '<div class="ops-empty">No received SKUs for the selected filters.</div>'; return; }
+  const CAP = window.CNX_MOBILE ? 300 : 1500;
+  const shown = rows.slice(0, CAP);
+  const th = (t, a) => '<th' + (a ? ' style="text-align:' + a + '"' : '') + '>' + t + '</th>';
+  let body = '';
+  shown.forEach(r => {
+    const photo = r.img ? '<img class="ops-photo" src="' + escHtml(r.img) + '" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;ops-photo-ph&quot;>💎</div>\'">' : '<div class="ops-photo-ph">💎</div>';
+    const skuEsc = String(r.sku).replace(/'/g, "\\'");
+    const nm = (r.name && _shKey(r.name) !== r.sku) ? '<div class="small-note" style="margin-top:3px;white-space:normal;max-width:240px">' + escHtml(r.name) + '</div>' : '';
+    body += '<tr>'
+      + '<td data-sort-value="' + escHtml(r.sku) + '" title="Sold counted from ' + escHtml(_shFmtDate(r.first)) + '"><button class="sku-link" style="white-space:nowrap" onclick="openSkuDetails(\'' + escHtml(skuEsc) + '\')">' + escHtml(r.sku) + '</button>' + nm + '</td>'
+      + '<td data-sort-value="' + (r.img ? 1 : 0) + '">' + photo + '</td>'
+      + '<td class="ops-num" data-sort-value="' + r.recv + '" title="' + escHtml(r.chText.join(' | ')) + '" style="font-weight:800">' + _shNum(r.recv) + '</td>'
+      + '<td class="ops-num" data-sort-value="' + r.sold + '" title="Individual ' + _shNum(r.ind) + ' + In CMB ' + _shNum(r.inc) + '" style="font-weight:800">' + _shNum(r.sold) + '</td>'
+      + '<td class="ops-num" data-sort-value="' + r.bal + '" style="font-weight:900' + (r.bal < 0 ? ';color:#b3261e' : '') + '">' + _shNum(r.bal) + '</td>'
+      + '<td class="ops-num" data-sort-value="' + r.stock + '">' + _shNum(r.stock) + '</td>'
+      + '</tr>';
+  });
+  const foot = rows.length > CAP ? '<tr><td colspan="6" style="text-align:center;padding:12px;color:#8c7a42;font-weight:700">Showing first ' + CAP + ' of ' + _shNum(rows.length) + ' SKUs - narrow with filters. (Export includes all.)</td></tr>' : '';
+  const tf = '<tfoot><tr style="background:#f2e5cf"><td style="font-weight:900">TOTAL</td><td></td>'
+    + '<td class="ops-num" style="font-weight:900">' + _shNum(sm('recv')) + '</td>'
+    + '<td class="ops-num" style="font-weight:900">' + _shNum(sm('sold')) + '</td>'
+    + '<td class="ops-num" style="font-weight:900">' + _shNum(sm('bal')) + '</td>'
+    + '<td class="ops-num" style="font-weight:900">' + _shNum(sm('stock')) + '</td></tr></tfoot>';
+  host.innerHTML = '<table class="ops-table" style="min-width:760px"><thead><tr>'
+    + th('SKU') + th('Image') + th('Received Qty', 'right') + th('Total Sold', 'right') + th('Balance Qty', 'right') + th('Inv Stock', 'right')
+    + '</tr></thead><tbody>' + body + foot + '</tbody>' + tf + '</table>';
+}
+const renderSalesHistory_d = _debounce(() => renderSalesHistory(), 160);
+function resetSalesHistoryFilters(){
+  ['shMonthDD', 'shChanDD'].forEach(id => { const dd = _shDd(id); if (dd) dd.querySelectorAll('.cs-dd-list input:checked').forEach(c => { c.checked = false; }); });
+  const s = document.getElementById('shSearch'); if (s) s.value = '';
+  shFilterChanged();
+}
+function exportSalesHistory(){
+  const rows = _shShownRows && _shShownRows.length ? _shShownRows : _shFiltered();
+  if (!rows.length) { alert('No data to export.'); return; }
+  _dlCsv(['SKU', 'Image Link', 'Received Qty', 'Individual Sold', 'In CMB Sold', 'Total Sold', 'Balance Qty', 'Inv Stock', 'Received Channel-wise', 'First Received Date (sold counted from)'],
+    rows.map(r => [r.sku, r.img, r.recv, r.ind, r.inc, r.sold, r.bal, r.stock, r.chText.join(' | '), r.first]), 'sales_history');
+}
+window.loadSalesHistory = loadSalesHistory; window.renderSalesHistory = renderSalesHistory; window.renderSalesHistory_d = renderSalesHistory_d;
+window.resetSalesHistoryFilters = resetSalesHistoryFilters; window.exportSalesHistory = exportSalesHistory;
+window.shDdToggle = shDdToggle; window.shDdFilter = shDdFilter; window.shDdSelectVisible = shDdSelectVisible; window.shDdClear = shDdClear; window.shFilterChanged = shFilterChanged;
 
 /* ── DISCOUNT LEAKAGE (admin) ── */
 let _discData = null;
@@ -27345,6 +27617,7 @@ showTab = function(t){
     wipreceive: {id: 'vWipReceive', btn: 'm38'},
     ramyana: {id: 'vRamyana', btn: 'm39'},
     webtop50: {id: 'vWebTop50', btn: 'm40'},
+    saleshistory: {id: 'vSalesHistory', btn: 'm41'},
     atrisk: {id: 'vAtrisk', btn: 'm16'},
     taxon: {id: 'vTaxon', btn: 'm18'},
     stockstatus: {id: 'vStockStatus', btn: 'm19'},
@@ -27405,6 +27678,7 @@ showTab = function(t){
       wipreceive: 'WIP RECEIVE',
       ramyana: 'RAMAYANA',
       webtop50: 'WEBSITE BEST SELLERS',
+      saleshistory: 'SALES HISTORY',
       atrisk: 'CUSTOMER RISK',
       taxon: 'CATEGORIES',
       stockstatus: 'STOCK STATUS',
@@ -27451,6 +27725,7 @@ showTab = function(t){
   if (t === 'ramyana') setTimeout(()=>{ try{ renderRamyanaCmb(); }catch(e){console.error(e);} }, 0);
   if (t === 'ramyana') setTimeout(()=>{ try{ renderRamyanaOverall(); }catch(e){console.error(e);} }, 0);
   if (t === 'webtop50') setTimeout(()=>{ try{ renderWebTop50(); }catch(e){console.error(e);} }, 0);
+  if (t === 'saleshistory') setTimeout(()=>{ try{ loadSalesHistory(false); }catch(e){console.error(e);} }, 0);
   if (t === 'atrisk') setTimeout(()=>{ try{ loadAtRisk(); }catch(e){console.error(e);} }, 0);
   if (t === 'taxon') setTimeout(()=>{ try{ initTaxonTypeChecks(); loadTaxon(); }catch(e){console.error(e);} }, 0);
   if (t === 'stockstatus') setTimeout(()=>{ try{ loadStockStatus(); }catch(e){console.error(e);} }, 0);
