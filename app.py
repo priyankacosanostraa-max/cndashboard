@@ -1,4 +1,5 @@
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
+# Cosa Nostraa — V25.88 (REPEAT ORDERS > SKU PIVOT table: new "MRP" column right after the SKU (image + name) column, showing the SKU MRP from All Product. Display only - exports and the admin Push to Google Sheet are not touched)
 # Cosa Nostraa — V25.87 (REPEAT ORDERS: "Export to Google Sheet" (Sign in with Google) feature removed completely - button, client code and /api/google/* routes. Export CSV / Excel and the admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.86 (REPEAT ORDERS: "Copy for Google Sheets" button and its code removed. Export CSV / Excel / Export to Google Sheet / admin Push to Google Sheet unchanged)
 # Cosa Nostraa — V25.85 (GOOGLE SHEET EXPORT: if the target sheet already has a header row with SKU but no Image column, an "Image" column is inserted right after SKU automatically, so the Image heading + photos (=IMAGE formula) always come with the data. Nothing else changed)
@@ -8829,6 +8830,7 @@ select.lg-in option{background:#fff;color:#1a1610}
           <thead><tr>
             <th style="width:46px;text-align:center"><input type="checkbox" id="roSelectAll" onclick="roToggleAll(this.checked)" title="Select all"></th>
             <th>SKU</th>
+            <th>MRP</th>
             <th class="sort-arrow" onclick="sortRO('final_qty',this)">Individual Sold</th>
             <th>In CMBs Sold</th>
             <th class="sort-arrow" onclick="sortRO('inv_stock',this)">Inv Stock</th>
@@ -15099,6 +15101,7 @@ function applyRO(){
   if (thead) thead.innerHTML = `
     <th style="width:46px;text-align:center"><input type="checkbox" id="roSelectAll" onclick="roToggleAll(this.checked)" title="Select all"></th>
     <th class="sort-arrow" onclick="sortRO('sku',this)">SKU</th>
+    <th>MRP</th>
     <th class="sort-arrow" onclick="sortRO('final_qty',this)">Individual Sold</th>
     <th>In CMBs Sold</th>
     <th>Total Sold</th>
@@ -15156,6 +15159,7 @@ function applyRO(){
           <button class="details-btn" onclick="openSkuDetails('${skuEsc}')">Details</button>
           ${comboHtml}
         </span></div></td>
+      <td style="text-align:center;white-space:nowrap">${(parseFloat(item.mrp)||0) > 0 ? '₹' + (parseFloat(item.mrp)||0).toLocaleString('en-IN',{maximumFractionDigits:2}) : '<span class="muted">—</span>'}</td>
       <td class="gold">${qty}</td>
       <td class="gold">${Math.round(cmbSold)}</td>
       <td class="gold"><b>${Math.round((Number(qty)||0)+(Number(cmbSold)||0))}</b></td>
@@ -15171,7 +15175,7 @@ function applyRO(){
       <td><input type="text" class="ro-remark" value="${(roRemarks2[item.sku]||'').replace(/"/g,'&quot;')}" placeholder="Type remark…" oninput="setRoRemark2('${skuEsc}', this.value)" onclick="event.stopPropagation()"></td>
     </tr>`;
   }).join('') + (filtered.length > RO_CAP
-    ? `<tr><td colspan="15" style="text-align:center;padding:12px;color:#8c7a42;font-weight:700">Showing first ${RO_CAP} of ${filtered.length.toLocaleString('en-IN')} — use filters/search to narrow. (Export includes all ${filtered.length.toLocaleString('en-IN')}.)</td></tr>`
+    ? `<tr><td colspan="16" style="text-align:center;padding:12px;color:#8c7a42;font-weight:700">Showing first ${RO_CAP} of ${filtered.length.toLocaleString('en-IN')} — use filters/search to narrow. (Export includes all ${filtered.length.toLocaleString('en-IN')}.)</td></tr>`
     : '');
 
   const allBox = document.getElementById('roSelectAll');
@@ -15305,7 +15309,7 @@ function applyColFilters(){
   );
 
   if (!roShown.length) {
-    tbody.innerHTML = `<tr><td colspan="15" class="tno-data">No rows match column filters</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="16" class="tno-data">No rows match column filters</td></tr>`;
     return;
   }
 
@@ -15337,6 +15341,7 @@ function applyColFilters(){
           <button class="details-btn" onclick="openSkuDetails('${skuEsc}')">Details</button>
           ${comboHtml}
         </span></div></td>
+      <td style="text-align:center;white-space:nowrap">${(parseFloat(item.mrp)||0) > 0 ? '₹' + (parseFloat(item.mrp)||0).toLocaleString('en-IN',{maximumFractionDigits:2}) : '<span class="muted">—</span>'}</td>
       <td class="gold">${qty}</td>
       <td class="gold">${Math.round(cmbSold)}</td>
       <td class="gold"><b>${Math.round((Number(qty)||0)+(Number(cmbSold)||0))}</b></td>
@@ -15352,7 +15357,7 @@ function applyColFilters(){
       <td><input type="text" class="ro-remark" value="${(roRemarks2[item.sku]||'').replace(/"/g,'&quot;')}" placeholder="Type remark…" oninput="setRoRemark2('${skuEsc}', this.value)" onclick="event.stopPropagation()"></td>
     </tr>`;
   }).join('') + (colFiltered.length > RO_CAP
-    ? `<tr><td colspan="15" style="text-align:center;padding:12px;color:#8c7a42;font-weight:700">Showing first ${RO_CAP} of ${colFiltered.length.toLocaleString('en-IN')} — narrow with column filters or the filter panel above.</td></tr>`
+    ? `<tr><td colspan="16" style="text-align:center;padding:12px;color:#8c7a42;font-weight:700">Showing first ${RO_CAP} of ${colFiltered.length.toLocaleString('en-IN')} — narrow with column filters or the filter panel above.</td></tr>`
     : '');
 }
 
