@@ -10100,7 +10100,7 @@ select.lg-in option{background:#fff;color:#1a1610}
     <div class="ops-head">
       <div>
         <div class="ops-title">Sales History</div>
-        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold, counted in the sales channel that matches the order channel (Customer / Designer / Custom orders = Purchase, Website = Website, Marketplace = ECom, SOR = SOR, Store = Store; any other channel such as New Ordering = all channels), from the SKU's first received date in this view up to today. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
+        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Channels are grouped: Customer / Designer / Custom orders and orders with no channel = Purchase; both Website channels = Website; both Marketplace channels = Marketplace; SOR = SOR; Store = Store. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold in the matching sales channel (Purchase = Purchase sales, Website = Website sales, and so on), from the SKU's first received date in this view up to today. New Ordering is not matched to any sales, so its Total Sold is 0. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
       </div>
       <div class="ops-actions">
         <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="resetSalesHistoryFilters()">Reset Filters</button>
@@ -18832,18 +18832,23 @@ let _shRows = [], _shLoaded = false, _shLoading = false, _shWarn = '', _shShownR
 function _shKey(v){ return String(v == null ? '' : v).trim().toUpperCase(); }
 function _shNum(v){ return Math.round(Number(v) || 0).toLocaleString('en-IN'); }
 function _shFmtDate(iso){ const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (m[3] + '-' + _SH_MON[Number(m[2]) - 1] + '-' + m[1]) : (iso || ''); }
-/* WIP order channel -> sales (business) channel. Customer / Designer / Custom orders = Purchase (B2B). Anything not matching (e.g. New Ordering) = '*' = all sales channels. */
-function _shSalesGroup(ch){
-  const t = String(ch || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!t) return '*';
-  if (/marketplace|e-?com|amazon|myntra|nykaa|flipkart|ajio|tata|blinkit|instamart/.test(t)) return 'Ecom';
-  if (/website|d2c/.test(t)) return 'D2C';
+/* WIP order channel -> ONE group (used for the Channel filter and for matching sales).
+   Customer / Designer / Custom order and a blank channel = Purchase. Both Website channels = Website. Both Marketplace channels = Marketplace.
+   New Ordering (and any other unknown channel) keeps its own name and is matched to NO sales (Total Sold = 0). */
+const _SH_SALES_OF_GROUP = {'Purchase': 'B2B', 'Website': 'D2C', 'Marketplace': 'Ecom', 'SOR': 'SOR', 'Store': 'Store', 'Bulk': 'Bulk', 'Exhibition': 'Exhibition'};
+function _shGroup(ch){
+  const raw = String(ch || '').replace(/\s+/g, ' ').trim();
+  const t = raw.toLowerCase();
+  if (!t) return 'Purchase';
+  if (/new\s*order/.test(t)) return 'New Ordering';
+  if (/marketplace|e-?com|amazon|myntra|nykaa|flipkart|ajio|tata|blinkit|instamart/.test(t)) return 'Marketplace';
+  if (/website|d2c/.test(t)) return 'Website';
   if (/(^|[^a-z])s\.?o\.?r([^a-z]|$)|\bsis\b/.test(t)) return 'SOR';
   if (/store/.test(t)) return 'Store';
   if (/bulk/.test(t)) return 'Bulk';
   if (/exhibition/.test(t)) return 'Exhibition';
-  if (/customer|designer|custom|purchase/.test(t)) return 'B2B';
-  return '*';
+  if (/customer|designer|custom|purchase/.test(t)) return 'Purchase';
+  return raw;
 }
 /* multi-select dropdowns (own helpers - Repeat Orders ones are left untouched) */
 function _shDd(id){ return document.getElementById(id); }
@@ -18893,12 +18898,11 @@ document.addEventListener('click', function(ev){
 });
 function _shUsableRow(r){ return r && !r.norecv && r.date && r.date >= SH_START && (Number(r.qty) || 0) !== 0; }
 function _shFillOptions(){
-  const months = new Set(), chans = new Set(); let blank = false;
+  const months = new Set(), groups = new Set();
   _shRows.forEach(r => {
     if (!_shUsableRow(r)) return;
     months.add(String(r.date).slice(0, 7));
-    const c = String(r.channel || '').trim();
-    if (c) chans.add(c); else blank = true;
+    groups.add(_shGroup(r.channel));
   });
   const fill = (id, items) => {
     const dd = _shDd(id); if (!dd) return;
@@ -18908,9 +18912,12 @@ function _shFillOptions(){
     shDdLabel(id);
   };
   fill('shMonthDD', Array.from(months).sort().map(m => [m, _SH_MON[Number(m.slice(5, 7)) - 1] + '-' + m.slice(0, 4)]));
-  const chItems = Array.from(chans).sort((a, b) => a.localeCompare(b)).map(c => [c, c]);
-  if (blank) chItems.push(['__blank__', '(No Channel)']);
-  fill('shChanDD', chItems);
+  const order = ['Purchase', 'Website', 'Marketplace', 'SOR', 'Store', 'Bulk', 'Exhibition', 'New Ordering'];
+  const gl = Array.from(groups).sort((x, y) => {
+    const ix = order.indexOf(x), iy = order.indexOf(y);
+    return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy) || x.localeCompare(y);
+  });
+  fill('shChanDD', gl.map(g => [g, g]));
 }
 function _shItem(sku){
   const key = _opsSkuKey(sku);
@@ -18924,25 +18931,24 @@ function _shBuild(){
   _shRows.forEach(r => {
     if (!_shUsableRow(r)) return;
     if (months.size && !months.has(String(r.date).slice(0, 7))) return;
-    const ch = String(r.channel || '').trim();
-    if (chans.size && !chans.has(ch || '__blank__')) return;
+    const grp = _shGroup(r.channel);
+    if (chans.size && !chans.has(grp)) return;
     const k = _shKey(r.sku); if (!k) return;
     let a = agg.get(k);
     if (!a) { a = {sku: k, recv: 0, first: r.date, byCh: new Map(), groups: new Set()}; agg.set(k, a); }
     const q = Number(r.qty) || 0;
     a.recv += q;
     if (r.date < a.first) a.first = r.date;
-    const label = ch || '(No Channel)';
-    a.byCh.set(label, (a.byCh.get(label) || 0) + q);
-    a.groups.add(_shSalesGroup(ch));
+    a.byCh.set(grp, (a.byCh.get(grp) || 0) + q);
+    const sg = _SH_SALES_OF_GROUP[grp];
+    if (sg) a.groups.add(sg);
   });
   const rows = [];
   agg.forEach(a => {
     const it = _shItem(a.sku);
     let ind = 0, inc = 0;
-    if (it) {
-      const chList = a.groups.has('*') ? [] : Array.from(a.groups);
-      const sp = cnxSoldSplit(it, {channels: chList, businessChannel: true, d1: a.first}, {});
+    if (it && a.groups.size) {
+      const sp = cnxSoldSplit(it, {channels: Array.from(a.groups), businessChannel: true, d1: a.first}, {});
       ind = Number(sp.individual.sold) || 0;
       inc = Number(sp.inCmb.sold) || 0;
     }
