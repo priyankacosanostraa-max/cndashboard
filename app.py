@@ -9177,6 +9177,8 @@ select.lg-in option{background:#fff;color:#1a1610}
       <div id="returnsSummary" class="small-note" style="margin-top:10px;white-space:normal"></div>
     </div>
 
+    <div id="returnsKpis" class="ops-kpis" style="margin:0 0 14px"></div>
+
     <div id="returnsPaymentBox" class="filter-box" style="margin:14px 0">
       <label class="fl" style="margin-bottom:6px;display:block">CR / RTO Return Rate by Channel (Qty)</label>
       <div id="returnsPaymentSubtitle" class="small-note" style="margin-bottom:10px;white-space:normal">Marketplace units (qty) only. Date and exact-SKU filters apply to every card. CR / RTO is shown only when the marketplace source sheet has a Return type column.</div>
@@ -25105,7 +25107,7 @@ function _returnsBuildSource(){
       const amount=Number.isFinite(rawAmt)&&rawAmt>0?rawAmt:(qty*sp);
       rows.push({
         sku, sku_name:item.sku_name||'', cn_name:item.cn_name||'', image_url:item.image_url||'',
-        date:String(e?.date||''), channel:entryChannel, qty, sp,
+        taxon:String(item.taxon||'').trim(), date:String(e?.date||''), channel:entryChannel, qty, sp,
         amount:Math.max(0,Number(amount)||0)
       });
     });
@@ -25181,8 +25183,31 @@ function renderReturns(){
   const sumQty=events.reduce((s,e)=>s+(Number(e.qty)||0),0), sumAmt=events.reduce((s,e)=>s+(Number(e.amount)||0),0);
   const summary=document.getElementById('returnsSummary');
   if(summary) summary.innerHTML=`Filtered marketplace / non-Website returns: <b>${Math.round(sumQty).toLocaleString('en-IN')} units</b>${totGross>0?` · Return %: <b>${(Math.min(100,sumQty/totGross*100)).toFixed(1)}%</b> (of ${Math.round(totGross).toLocaleString('en-IN')} dispatched)`:''}${LOGIN_ROLE==='employee'?'':` · <b>${fmt(sumAmt)}</b> selling-price return amount`} · <b>${allRows.length.toLocaleString('en-IN')} SKUs</b> · showing top ${Math.min(20,rows.length)}.`;
+  renderReturnsKpis(events,sumQty);
   renderReturnsPaymentDonut(state);
   renderReturnsChart(events,state);
+}
+/* KPIs: where the most returns came from (by returned qty) - Taxon, Price point (selling price band) and Channel */
+function _returnsPriceBand(p){
+  p=Number(p)||0;
+  if(p<=0)return 'Price NA';
+  const B=[[500,'Below ₹500'],[1000,'₹500 - 999'],[1500,'₹1,000 - 1,499'],[2000,'₹1,500 - 1,999'],[3000,'₹2,000 - 2,999'],[5000,'₹3,000 - 4,999']];
+  for(const b of B){if(p<b[0])return b[1];}
+  return '₹5,000 & above';
+}
+function renderReturnsKpis(events,totalQty){
+  const host=document.getElementById('returnsKpis'); if(!host)return;
+  const group=keyFn=>{const m=new Map();(events||[]).forEach(e=>{const k=keyFn(e);const q=Number(e.qty)||0;m.set(k,(m.get(k)||0)+q);});return Array.from(m.entries()).sort((a,b)=>(b[1]-a[1])||String(a[0]).localeCompare(String(b[0])));};
+  const tot=Number(totalQty)||0;
+  const fN=n=>Math.round(Number(n)||0).toLocaleString('en-IN');
+  const card=(label,list,cls)=>{
+    if(!list.length||tot<=0)return `<div class="ops-kpi ${cls||''}"><div class="ops-kpi-label">${label}</div><div class="ops-kpi-value">—</div><div class="ops-kpi-sub">No returns in the selection</div></div>`;
+    const top=list[0], next=list.slice(1,4).map(x=>`${x[0]} (${fN(x[1])})`).join(', ');
+    return `<div class="ops-kpi ${cls||''}" title="${escHtml(list.slice(0,6).map(x=>x[0]+': '+fN(x[1])).join(' | '))}"><div class="ops-kpi-label">${label}</div><div class="ops-kpi-value" style="font-size:1.35rem;line-height:1.15">${escHtml(top[0])}</div><div class="ops-kpi-sub">${fN(top[1])} units · ${(top[1]/tot*100).toFixed(1)}% of returns${next?`<br>Next: ${escHtml(next)}`:''}</div></div>`;
+  };
+  host.innerHTML=card('Most Returned Taxon',group(e=>e.taxon||'(Blank)'))
+    +card('Most Returned Price Point',group(e=>_returnsPriceBand((Number(e.qty)>0&&Number(e.amount)>0)?e.amount/e.qty:e.sp)),'rev-only')
+    +card('Most Returns In Channel',group(e=>e.channel||'Other'));
 }
 const returnsApply_d=_debounce(()=>renderReturns(),180);
 function resetReturnsFilters(){
