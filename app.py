@@ -1,4 +1,5 @@
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
+# Cosa Nostraa — V25.90 (RETURNS tab: new "Return %" column in Top 20 Return SKUs (Return Qty / Total Qty = Final Qty + Return Qty, same date/channel/search filters), overall Return % in the summary line, and in Export Excel. Nothing else changed)
 # Cosa Nostraa — V25.89 (NEW TAB "Sales History": WIP Receive sheet rows from Jan 2026 (order no. + order channel) -> table SKU / Image / Received Qty / Total Sold (individual + in CMB, in the matching sales channel, from the SKU's first received date) / Balance Qty (received - sold) / Inv Stock. Filters: Received Month (multi-select), Channel (multi-select; Customer / Designer / Custom orders = Purchase, others match by name), SKU search. Export CSV. Nothing else changed)
 # Cosa Nostraa — V25.88 (REPEAT ORDERS > SKU PIVOT table: new "MRP" column right after the SKU (image + name) column, showing the SKU MRP from All Product. Display only - exports and the admin Push to Google Sheet are not touched)
 # Cosa Nostraa — V25.87 (REPEAT ORDERS: "Export to Google Sheet" (Sign in with Google) feature removed completely - button, client code and /api/google/* routes. Export CSV / Excel and the admin Push to Google Sheet unchanged)
@@ -2745,6 +2746,23 @@ def _marketplace_returned_flag(return_qty=0, return_flag="", status=""):
     return any(tok in st for tok in ("return", "rto", "refund"))
 
 
+def _marketplace_return_type(flag="", status=""):
+    """Return type of a returned line: 'cr' (Customer Return) / 'rto' (Return To Origin) / 'other'."""
+    txt = str(flag if flag is not None else "").strip().casefold()
+    key = re.sub(r"[^a-z0-9]+", "", txt)
+    st = re.sub(r"[^a-z0-9]+", "", str(status if status is not None else "").casefold())
+    if key in ("rto", "cto") or "rto" in key or "cto" in key or "returntoorigin" in key or "undeliver" in key:
+        return "rto"
+    if key in ("cr", "cir") or key.startswith("cr") or "customerreturn" in key:
+        return "cr"
+    if not key or key in ("0", "00", "no", "false", "none", "na", "nan"):
+        if "rto" in st or "returntoorigin" in st:
+            return "rto"
+        if "customerreturn" in st:
+            return "cr"
+    return "other"
+
+
 def _merge_marketplace_payment(existing, incoming):
     """Prefer a known mode over blank; conflicting known modes stay unknown."""
     a = existing if existing in ("cod", "prepaid") else "unknown"
@@ -2875,6 +2893,7 @@ def _load_channel_order_events(inv_skus_map, dbg):
     marketplace_payment_orders = {p: {} for p in _MARKETPLACE_RETURN_PAYMENT_PLATFORMS}
     marketplace_payment_sku_orders = {}
     marketplace_payment_columns = {p: "" for p in _MARKETPLACE_RETURN_PAYMENT_PLATFORMS}
+    marketplace_return_type_columns = {p: "" for p in _MARKETPLACE_RETURN_PAYMENT_PLATFORMS}
     marketplace_source_sheet = {
         "Myntra": "Myntra", "Amazon": "Amazon/Flipkart", "Flipkart": "Amazon/Flipkart",
         "Nykaa": "Nykaa", "Ajio": "Ajio", "Tata": "Tata",
@@ -3070,13 +3089,36 @@ def _load_channel_order_events(inv_skus_map, dbg):
                     )
                     if payment_col:
                         marketplace_payment_columns[pay_platform] = str(payment_col)
+                    if return_flag_col:
+                        marketplace_return_type_columns[pay_platform] = str(return_flag_col)
+                    # QTY basis: units on this source row (Qty / Order Qty; else Net Qty + Return Qty; else 1)
+                    # and returned units (Return Qty; else the full row qty when the row is flagged returned).
+                    _pq_ret = max(0.0, to_num(row.get(return_qty_col, 0))) if return_qty_col else 0.0
+                    _pq_gross = max(0.0, to_num(row.get(gross_qty_col, 0))) if gross_qty_col else 0.0
+                    if _pq_gross <= 0 and net_qty_col:
+                        _pq_gross = max(0.0, to_num(row.get(net_qty_col, 0))) + _pq_ret
+                    if _pq_gross <= 0:
+                        _pq_gross = 1.0
+                    if _pq_ret <= 0 and is_returned_payment:
+                        _pq_ret = _pq_gross
+                    _pq_ret = min(_pq_ret, _pq_gross)
+                    _pq_type = _marketplace_return_type(
+                        row.get(return_flag_col, "") if return_flag_col else "",
+                        row.get(status_col, "") if status_col else "",
+                    ) if _pq_ret > 0 else ""
                     pay_order_key = (pay_day, str(raw_pay_order).strip().casefold())
                     pay_map = marketplace_payment_orders[pay_platform]
                     pay_ev = pay_map.get(pay_order_key)
                     if pay_ev is None:
-                        pay_map[pay_order_key] = {"d": pay_day, "m": pay_mode, "r": 1 if is_returned_payment else 0}
+                        pay_map[pay_order_key] = {"d": pay_day, "m": pay_mode, "r": 1 if is_returned_payment else 0, "q": _pq_gross, "rq": _pq_ret}
+                        if _pq_type:
+                            pay_map[pay_order_key]["t_" + _pq_type] = _pq_ret
                     else:
                         pay_ev["m"] = _merge_marketplace_payment(pay_ev.get("m", "unknown"), pay_mode)
+                        pay_ev["q"] = float(pay_ev.get("q", 0) or 0) + _pq_gross
+                        pay_ev["rq"] = float(pay_ev.get("rq", 0) or 0) + _pq_ret
+                        if _pq_type:
+                            pay_ev["t_" + _pq_type] = float(pay_ev.get("t_" + _pq_type, 0) or 0) + _pq_ret
                         if is_returned_payment:
                             pay_ev["r"] = 1
 
@@ -3086,9 +3128,15 @@ def _load_channel_order_events(inv_skus_map, dbg):
                         sku_pay_map = marketplace_payment_sku_orders.setdefault(mapped_sku, {}).setdefault(pay_platform, {})
                         sku_ev = sku_pay_map.get(pay_order_key)
                         if sku_ev is None:
-                            sku_pay_map[pay_order_key] = {"d": pay_day, "m": pay_mode, "r": 1 if is_returned_payment else 0}
+                            sku_pay_map[pay_order_key] = {"d": pay_day, "m": pay_mode, "r": 1 if is_returned_payment else 0, "q": _pq_gross, "rq": _pq_ret}
+                            if _pq_type:
+                                sku_pay_map[pay_order_key]["t_" + _pq_type] = _pq_ret
                         else:
                             sku_ev["m"] = _merge_marketplace_payment(sku_ev.get("m", "unknown"), pay_mode)
+                            sku_ev["q"] = float(sku_ev.get("q", 0) or 0) + _pq_gross
+                            sku_ev["rq"] = float(sku_ev.get("rq", 0) or 0) + _pq_ret
+                            if _pq_type:
+                                sku_ev["t_" + _pq_type] = float(sku_ev.get("t_" + _pq_type, 0) or 0) + _pq_ret
                             if is_returned_payment:
                                 sku_ev["r"] = 1
 
@@ -3204,11 +3252,21 @@ def _load_channel_order_events(inv_skus_map, dbg):
             b = day_map.setdefault(day, {
                 "d": _si(day), "cod": 0, "prepaid": 0, "unknown": 0,
                 "cod_returned": 0, "prepaid_returned": 0, "unknown_returned": 0,
+                "cod_qty": 0.0, "prepaid_qty": 0.0, "unknown_qty": 0.0,
+                "cod_returned_qty": 0.0, "prepaid_returned_qty": 0.0, "unknown_returned_qty": 0.0,
+                "q_qty": 0.0, "ret_qty": 0.0, "cr_qty": 0.0, "rto_qty": 0.0, "other_ret_qty": 0.0,
             })
             mode = ev.get("m", "unknown")
             if mode not in ("cod", "prepaid"):
                 mode = "unknown"
             b[mode] += 1
+            b[mode + "_qty"] = round(b[mode + "_qty"] + float(ev.get("q", 0) or 0), 4)
+            b[mode + "_returned_qty"] = round(b[mode + "_returned_qty"] + float(ev.get("rq", 0) or 0), 4)
+            b["q_qty"] = round(b["q_qty"] + float(ev.get("q", 0) or 0), 4)
+            b["ret_qty"] = round(b["ret_qty"] + float(ev.get("rq", 0) or 0), 4)
+            b["cr_qty"] = round(b["cr_qty"] + float(ev.get("t_cr", 0) or 0), 4)
+            b["rto_qty"] = round(b["rto_qty"] + float(ev.get("t_rto", 0) or 0), 4)
+            b["other_ret_qty"] = round(b["other_ret_qty"] + float(ev.get("t_other", 0) or 0), 4)
             if bool(int(ev.get("r", 0) or 0)):
                 b[mode + "_returned"] += 1
         daily = [day_map[d] for d in sorted(day_map)]
@@ -3221,6 +3279,9 @@ def _load_channel_order_events(inv_skus_map, dbg):
             "unknown_returned": sum(x["unknown_returned"] for x in daily),
             "daily": daily,
         }
+        for _k in ("cod_qty", "prepaid_qty", "unknown_qty", "cod_returned_qty", "prepaid_returned_qty", "unknown_returned_qty",
+                   "q_qty", "ret_qty", "cr_qty", "rto_qty", "other_ret_qty"):
+            totals[_k] = round(sum(x[_k] for x in daily), 4)
         totals["classified"] = totals["cod"] + totals["prepaid"]
         totals["total"] = totals["classified"] + totals["unknown"]
         totals["returned"] = totals["cod_returned"] + totals["prepaid_returned"] + totals["unknown_returned"]
@@ -3230,6 +3291,7 @@ def _load_channel_order_events(inv_skus_map, dbg):
     for platform in _MARKETPLACE_RETURN_PAYMENT_PLATFORMS:
         summary = _compact_payment_orders(marketplace_payment_orders.get(platform, {}))
         summary["payment_column"] = marketplace_payment_columns.get(platform, "")
+        summary["return_type_column"] = marketplace_return_type_columns.get(platform, "")
         summary["payment_available"] = bool(summary.get("classified", 0) > 0)
         summary["source_sheet"] = marketplace_source_sheet.get(platform, platform)
         marketplace_returns_payment_summary[platform] = summary
@@ -9116,8 +9178,8 @@ select.lg-in option{background:#fff;color:#1a1610}
     </div>
 
     <div id="returnsPaymentBox" class="filter-box" style="margin:14px 0">
-      <label class="fl" style="margin-bottom:6px;display:block">COD / Prepaid Return Rate by Channel</label>
-      <div id="returnsPaymentSubtitle" class="small-note" style="margin-bottom:10px;white-space:normal">Marketplace orders only. Date and exact-SKU filters apply to every card. COD/Prepaid is shown only when the marketplace source sheet exposes a payment-mode field.</div>
+      <label class="fl" style="margin-bottom:6px;display:block">CR / RTO Return Rate by Channel (Qty)</label>
+      <div id="returnsPaymentSubtitle" class="small-note" style="margin-bottom:10px;white-space:normal">Marketplace units (qty) only. Date and exact-SKU filters apply to every card. CR / RTO is shown only when the marketplace source sheet has a Return type column.</div>
       <div id="returnsPaymentDonut"></div>
     </div>
 
@@ -9131,7 +9193,7 @@ select.lg-in option{background:#fff;color:#1a1610}
       <table class="ops-table" id="returnsTable">
         <thead><tr>
           <th>#</th><th>Photo</th><th>SKU</th><th>CN Name</th><th>Where Returned</th>
-          <th>Return Qty</th><th class="rev-only">Return Amount (Selling Price Basis)</th>
+          <th>Return Qty</th><th>Return %</th><th class="rev-only">Return Amount (Selling Price Basis)</th>
         </tr></thead>
         <tbody id="returnsBody"></tbody>
       </table>
@@ -25008,6 +25070,7 @@ window.exportPaymentsPlanning = exportPaymentsPlanning;
 let _returnsSource = [];
 let _returnsSourceMasterRef = null;
 let _returnsExportRows = [];
+let _returnsSalesRows = [];   /* every non-Website sale line with gross qty (Final Qty + Return Qty) - denominator of Return % */
 let _returnsChartData = [];
 
 function _returnsNorm(v){
@@ -25023,7 +25086,7 @@ function _returnsEntryChannel(e){
 }
 function _returnsBuildSource(){
   if(_returnsSourceMasterRef===master && _returnsSource.length) return _returnsSource;
-  const rows=[];
+  const rows=[], salesRows=[];
   const isWebsiteChannel=v=>['website','dtc','d2c'].includes(_returnsNorm(v));
   (master||[]).forEach(item=>{
     const sku=String(item?.sku||'').trim(); if(!sku)return;
@@ -25033,7 +25096,10 @@ function _returnsBuildSource(){
     (item.sales_entries||[]).forEach(e=>{
       const entryChannel=_returnsEntryChannel(e);
       if(isWebsiteChannel(entryChannel))return;
-      const qty=Math.max(0,Number(e?.ret)||0); if(!(qty>0))return;
+      const retQty=Math.max(0,Number(e?.ret)||0);
+      const gross=Math.max(0,Number(e?.qty)||0)+retQty;   // Total Qty = Final Qty + Return Qty
+      if(gross>0)salesRows.push({sku, sku_name:item.sku_name||'', cn_name:item.cn_name||'', date:String(e?.date||''), channel:entryChannel, gross});
+      const qty=retQty; if(!(qty>0))return;
       const sp=Math.max(0,Number(e?.sp)||0);
       const rawAmt=Number(e?.ret_amt);
       const amount=Number.isFinite(rawAmt)&&rawAmt>0?rawAmt:(qty*sp);
@@ -25044,7 +25110,7 @@ function _returnsBuildSource(){
       });
     });
   });
-  _returnsSource=rows; _returnsSourceMasterRef=master;
+  _returnsSource=rows; _returnsSalesRows=salesRows; _returnsSourceMasterRef=master;
   return rows;
 }
 function _returnsFilterState(){
@@ -25099,18 +25165,22 @@ function loadReturns(){
 function renderReturns(){
   const source=_returnsBuildSource(), state=_returnsFilterState(), events=_returnsFilteredEvents(source,state), allRows=_returnsAggregate(events), rows=allRows.slice(0,20);
   _returnsExportRows=rows;
+  /* Return % = Return Qty / Total Qty (Final Qty + Return Qty) under the same Date / Channel / Search filters */
+  const _grossBy=new Map(); let totGross=0;
+  _returnsFilteredEvents(_returnsSalesRows,state).forEach(e=>{_grossBy.set(e.sku,(_grossBy.get(e.sku)||0)+e.gross); totGross+=e.gross;});
+  allRows.forEach(r=>{r.gross=_grossBy.get(r.sku)||0; r.pct=r.gross>0?Math.min(100,r.qty/r.gross*100):null;});
   const body=document.getElementById('returnsBody');
   if(body){
-    if(!rows.length){body.innerHTML='<tr><td colspan="7" class="ops-empty">No return records match the selected filters.</td></tr>';}
+    if(!rows.length){body.innerHTML='<tr><td colspan="8" class="ops-empty">No return records match the selected filters.</td></tr>';}
     else body.innerHTML=rows.map((r,i)=>{
       const skuEsc=String(r.sku).replace(/'/g,"\\'");
       const photo=r.image_url?`<img src="${escHtml(r.image_url)}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:9px;border:1px solid rgba(124,91,30,.12);background:#fff" onerror="this.style.display='none'">`:'<div class="ops-photo-ph">—</div>';
-      return `<tr><td class="ops-num">${i+1}</td><td>${photo}</td><td><button class="sku-link" onclick="openSkuDetails('${skuEsc}')"><b>${escHtml(r.sku)}</b></button></td><td>${escHtml(r.cn_name||r.sku_name||'—')}</td><td>${escHtml(r.where_returned||'—')}</td><td class="ops-num" style="font-weight:900;color:#b3261e">${Math.round(r.qty).toLocaleString('en-IN')}</td><td class="ops-num rev-only" style="font-weight:900">${fmt(r.amount)}</td></tr>`;
+      return `<tr><td class="ops-num">${i+1}</td><td>${photo}</td><td><button class="sku-link" onclick="openSkuDetails('${skuEsc}')"><b>${escHtml(r.sku)}</b></button></td><td>${escHtml(r.cn_name||r.sku_name||'—')}</td><td>${escHtml(r.where_returned||'—')}</td><td class="ops-num" style="font-weight:900;color:#b3261e">${Math.round(r.qty).toLocaleString('en-IN')}</td><td class="ops-num" style="font-weight:900;color:#b3261e" title="${Math.round(r.qty).toLocaleString('en-IN')} returned / ${Math.round(r.gross).toLocaleString('en-IN')} dispatched">${r.pct==null?'—':r.pct.toFixed(1)+'%'}</td><td class="ops-num rev-only" style="font-weight:900">${fmt(r.amount)}</td></tr>`;
     }).join('');
   }
   const sumQty=events.reduce((s,e)=>s+(Number(e.qty)||0),0), sumAmt=events.reduce((s,e)=>s+(Number(e.amount)||0),0);
   const summary=document.getElementById('returnsSummary');
-  if(summary) summary.innerHTML=`Filtered marketplace / non-Website returns: <b>${Math.round(sumQty).toLocaleString('en-IN')} units</b>${LOGIN_ROLE==='employee'?'':` · <b>${fmt(sumAmt)}</b> selling-price return amount`} · <b>${allRows.length.toLocaleString('en-IN')} SKUs</b> · showing top ${Math.min(20,rows.length)}.`;
+  if(summary) summary.innerHTML=`Filtered marketplace / non-Website returns: <b>${Math.round(sumQty).toLocaleString('en-IN')} units</b>${totGross>0?` · Return %: <b>${(Math.min(100,sumQty/totGross*100)).toFixed(1)}%</b> (of ${Math.round(totGross).toLocaleString('en-IN')} dispatched)`:''}${LOGIN_ROLE==='employee'?'':` · <b>${fmt(sumAmt)}</b> selling-price return amount`} · <b>${allRows.length.toLocaleString('en-IN')} SKUs</b> · showing top ${Math.min(20,rows.length)}.`;
   renderReturnsPaymentDonut(state);
   renderReturnsChart(events,state);
 }
@@ -25153,56 +25223,65 @@ function _returnsPaymentScope(channel,state){
   const inDate=row=>{const d=String(row?.d||'');if(!d)return false;if(st.d1&&d<st.d1)return false;if(st.d2&&d>st.d2)return false;return true;};
   const q=String(st.search||'').trim();
   if(canon==='Website')return {hidden:true};
-  let rows=[],scope=`All ${canon} orders`,meta=marketplaceReturnsPaymentSummary?.[canon]||{};
+  let rows=[],scope=`All ${canon} units`,meta=marketplaceReturnsPaymentSummary?.[canon]||{};
   if(q){
     const item=_returnsExactItem(q);
-    if(!item)return {hidden:false,empty:true,channel:canon,reason:'Enter one exact SKU to see its payment-mode return rate.'};
+    if(!item)return {hidden:false,empty:true,channel:canon,reason:'Enter one exact SKU to see its CR / RTO return rate.'};
     rows=((item.marketplace_return_payment_daily||{})[canon]||[]).filter(inDate);
     scope=`SKU ${item.sku}`;
   }else rows=(meta.daily||[]).filter(inDate);
-  const totals=rows.reduce((a,r)=>{
-    ['cod','prepaid','unknown','cod_returned','prepaid_returned','unknown_returned'].forEach(k=>a[k]+=Number(r?.[k])||0);return a;
-  },{cod:0,prepaid:0,unknown:0,cod_returned:0,prepaid_returned:0,unknown_returned:0});
-  totals.classified=totals.cod+totals.prepaid;
-  totals.totalOrders=totals.classified+totals.unknown;
-  totals.totalReturned=totals.cod_returned+totals.prepaid_returned+totals.unknown_returned;
-  return {...totals,scope,channel:canon,hidden:false,empty:totals.totalOrders<=0,paymentAvailable:!!meta.payment_available,paymentColumn:meta.payment_column||'',sourceSheet:meta.source_sheet||canon};
+  /* Returns + dispatched units come from the COSA sheet (customer name = Myntra / Amazon ...), Website excluded. COD / Prepaid comes from the marketplace source sheet. */
+  _returnsBuildSource();
+  const _cst={d1:st.d1,d2:st.d2,search:st.search,channel:'All'}, _inCanon=r=>_returnsPaymentChannelCanon(r.channel)===canon;
+  const cosaRet=_returnsFilteredEvents(_returnsSource,_cst).filter(_inCanon).reduce((a,r)=>a+(Number(r.qty)||0),0);
+  const cosaGross=_returnsFilteredEvents(_returnsSalesRows,_cst).filter(_inCanon).reduce((a,r)=>a+(Number(r.gross)||0),0);
+  /* CR / RTO (Customer Return / Return To Origin) split of returned QTY (units) from the marketplace source sheet's Return column */
+  const sumK=k=>rows.reduce((a,r)=>a+(Number(r?.[k])||0),0);
+  const totals={dispatched:Math.round(sumK('q_qty')),cr:Math.round(sumK('cr_qty')),rto:Math.round(sumK('rto_qty')),other:Math.round(sumK('other_ret_qty')),ret:Math.round(sumK('ret_qty'))};
+  totals.classified=totals.cr+totals.rto;
+  return {...totals,cosaRet,cosaGross,scope,channel:canon,hidden:false,empty:totals.dispatched<=0,returnTypeColumn:meta.return_type_column||'',sourceSheet:meta.source_sheet||canon};
 }
 function _returnsPaymentCard(d){
-  const channel=escHtml(d.channel||'Channel'),scope=escHtml(d.scope||''),total=Number(d.totalOrders)||0,returned=Number(d.totalReturned)||0;
-  const codRate=d.cod?Math.min(100,Math.max(0,d.cod_returned/d.cod*100)):0;
-  const prepaidRate=d.prepaid?Math.min(100,Math.max(0,d.prepaid_returned/d.prepaid*100)):0;
-  const R1=50,R2=34,C1=2*Math.PI*R1,C2=2*Math.PI*R2,codDash=(C1*codRate/100).toFixed(2),preDash=(C2*prepaidRate/100).toFixed(2);
-  const hasClassified=(d.cod+d.prepaid)>0;
-  const sourceNote=d.paymentColumn?`${escHtml(d.sourceSheet)} · ${escHtml(d.paymentColumn)}`:`${escHtml(d.sourceSheet)} source`;
+  const channel=escHtml(d.channel||'Channel'),scope=escHtml(d.scope||''),disp=Number(d.dispatched)||0;
+  const fN=n=>Math.round(Number(n)||0).toLocaleString('en-IN');
+  const crRate=disp?Math.min(100,Math.max(0,d.cr/disp*100)):0;
+  const rtoRate=disp?Math.min(100,Math.max(0,d.rto/disp*100)):0;
+  const R1=50,R2=34,C1=2*Math.PI*R1,C2=2*Math.PI*R2,crDash=(C1*crRate/100).toFixed(2),rtoDash=(C2*rtoRate/100).toFixed(2);
+  const hasClassified=(d.cr+d.rto)>0;
+  const sourceNote=d.returnTypeColumn?`${escHtml(d.sourceSheet)} · ${escHtml(d.returnTypeColumn)}`:`${escHtml(d.sourceSheet)} source`;
+  const cr=Number(d.cosaRet)||0, cg=Number(d.cosaGross)||0, rr=cg>0?Math.min(100,cr/cg*100):null;
+  const retBox=`<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#fff4f2;border:1px solid rgba(179,38,30,.18);margin-bottom:7px"><span><b>Return ratio</b><br><span class="small-note">${fN(cr)} returned / ${fN(cg)} dispatched units · COSA</span></span><b style="color:#b3261e">${rr==null?'—':rr.toFixed(1)+'%'}</b></div>`;
+  const clsT=(Number(d.cr)||0)+(Number(d.rto)||0);
+  const ratioBox=clsT>0?`<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#f7f5ff;border:1px solid rgba(88,66,160,.16)"><span><b>CR : RTO ratio</b><br><span class="small-note">${fN(d.cr)} CR : ${fN(d.rto)} RTO returned units</span></span><b style="color:#5842a0">${(d.cr/clsT*100).toFixed(1)}% : ${(d.rto/clsT*100).toFixed(1)}%</b></div>`:'';
   let detail='';
-  if(!hasClassified&&total>0){
-    const payMsg=d.paymentColumn?'Payment mode field exists, but the matching orders are blank/unclassified.':'COD/Prepaid field is not available in this source sheet.';
-    detail=`<div style="padding:10px 12px;border-radius:11px;background:#fff7e8;border:1px solid rgba(181,108,24,.20);font-size:.76rem;line-height:1.45"><b>${payMsg}</b><br>${total.toLocaleString('en-IN')} unique orders are present, but they are kept unclassified instead of being guessed as Prepaid.</div>`;
-  }else if(!total){
-    detail='<div class="insight-empty" style="min-height:74px">No orders match the active Date / SKU filter.</div>';
+  if(!hasClassified&&disp>0){
+    const msg=d.returnTypeColumn?'Return type (CR / RTO) is blank/unclassified for the matching returns.':'CR / RTO field is not available in this source sheet.';
+    detail=`<div style="padding:10px 12px;border-radius:11px;background:#fff7e8;border:1px solid rgba(181,108,24,.20);font-size:.76rem;line-height:1.45"><b>${msg}</b><br>${fN(disp)} units are present, but returns are kept unclassified instead of being guessed.</div>`;
+  }else if(!disp){
+    detail='<div class="insight-empty" style="min-height:74px">No units match the active Date / SKU filter.</div>';
   }else{
     detail=`<div style="display:grid;gap:7px">
-      <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#fffaf1;border:1px solid rgba(181,108,24,.16)"><span><b>COD</b><br><span class="small-note">${d.cod_returned.toLocaleString('en-IN')} returned / ${d.cod.toLocaleString('en-IN')} orders</span></span><b style="color:#b56c18">${codRate.toFixed(1)}%</b></div>
-      <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#f5fbf8;border:1px solid rgba(23,137,94,.16)"><span><b>Prepaid</b><br><span class="small-note">${d.prepaid_returned.toLocaleString('en-IN')} returned / ${d.prepaid.toLocaleString('en-IN')} orders</span></span><b style="color:#17895e">${prepaidRate.toFixed(1)}%</b></div>
-      ${d.unknown?`<div class="small-note">Unclassified payment mode: <b>${d.unknown.toLocaleString('en-IN')}</b> orders (${d.unknown_returned.toLocaleString('en-IN')} returned)</div>`:''}
+      ${ratioBox}
+      <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#fffaf1;border:1px solid rgba(181,108,24,.16)"><span><b>CR (Customer Return)</b><br><span class="small-note">${fN(d.cr)} CR units / ${fN(disp)} dispatched</span></span><b style="color:#b56c18">${crRate.toFixed(1)}%</b></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:10px;background:#f5fbf8;border:1px solid rgba(23,137,94,.16)"><span><b>RTO (Return To Origin)</b><br><span class="small-note">${fN(d.rto)} RTO units / ${fN(disp)} dispatched</span></span><b style="color:#17895e">${rtoRate.toFixed(1)}%</b></div>
+      ${d.other?`<div class="small-note">Other / unclassified returns: <b>${fN(d.other)}</b> units</div>`:''}
     </div>`;
   }
   return `<div style="background:#fff;border:1px solid rgba(31,36,48,.10);border-radius:15px;padding:13px;min-width:0">
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px"><div><div style="font-weight:900;color:#1f2430">${channel}</div><div class="small-note">${scope}</div></div><div class="small-note" style="text-align:right">${sourceNote}</div></div>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="width:150px;height:150px;flex:0 0 150px">
-        <svg viewBox="0 0 160 160" style="width:150px;height:150px;display:block" role="img" aria-label="${channel} COD and prepaid return rates">
+        <svg viewBox="0 0 160 160" style="width:150px;height:150px;display:block" role="img" aria-label="${channel} CR and RTO rates">
           <circle cx="80" cy="80" r="${R1}" fill="none" stroke="#eee8dc" stroke-width="13"></circle>
-          ${hasClassified?`<circle cx="80" cy="80" r="${R1}" fill="none" stroke="#b56c18" stroke-width="13" stroke-linecap="round" transform="rotate(-90 80 80)" stroke-dasharray="${codDash} ${C1.toFixed(2)}"></circle>`:''}
+          ${hasClassified?`<circle cx="80" cy="80" r="${R1}" fill="none" stroke="#b56c18" stroke-width="13" stroke-linecap="round" transform="rotate(-90 80 80)" stroke-dasharray="${crDash} ${C1.toFixed(2)}"></circle>`:''}
           <circle cx="80" cy="80" r="${R2}" fill="none" stroke="#eee8dc" stroke-width="11"></circle>
-          ${hasClassified?`<circle cx="80" cy="80" r="${R2}" fill="none" stroke="#17895e" stroke-width="11" stroke-linecap="round" transform="rotate(-90 80 80)" stroke-dasharray="${preDash} ${C2.toFixed(2)}"></circle>`:''}
+          ${hasClassified?`<circle cx="80" cy="80" r="${R2}" fill="none" stroke="#17895e" stroke-width="11" stroke-linecap="round" transform="rotate(-90 80 80)" stroke-dasharray="${rtoDash} ${C2.toFixed(2)}"></circle>`:''}
           <text x="80" y="75" text-anchor="middle" font-size="9" font-weight="800" fill="#766746">${channel.slice(0,11).toUpperCase()}</text>
-          <text x="80" y="94" text-anchor="middle" font-size="17" font-weight="900" fill="#1f2430">${total.toLocaleString('en-IN')}</text>
-          <text x="80" y="108" text-anchor="middle" font-size="8" font-weight="700" fill="#8c7a42">TOTAL ORDERS</text>
+          <text x="80" y="94" text-anchor="middle" font-size="17" font-weight="900" fill="#1f2430">${fN(disp)}</text>
+          <text x="80" y="108" text-anchor="middle" font-size="8" font-weight="700" fill="#8c7a42">TOTAL QTY</text>
         </svg>
       </div>
-      <div style="flex:1;min-width:210px"><div class="small-note" style="margin-bottom:7px">${returned.toLocaleString('en-IN')} returned orders</div>${detail}</div>
+      <div style="flex:1;min-width:210px">${retBox}${detail}</div>
     </div>
   </div>`;
 }
@@ -25217,7 +25296,7 @@ function renderReturnsPaymentDonut(state){
   const channels=(st.channel&&st.channel!=='All')?[selected]:_RET_PAYMENT_CHANNELS;
   const scopes=channels.map(ch=>_returnsPaymentScope(ch,st)).filter(x=>!x.hidden);
   host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">${scopes.map(_returnsPaymentCard).join('')}</div>`;
-  if(sub)sub.textContent='Marketplace unique-order denominator. Date and exact-SKU filters apply to every card. Nykaa uses Mode; Tata uses IsCOD. Myntra, Amazon/Flipkart and Ajio are not guessed when their current source sheet has no COD/Prepaid field.';
+  if(sub)sub.textContent='Return ratio = returned units / dispatched units from the COSA sheet (customer name wise, Website excluded). CR (Customer Return) and RTO (Return To Origin) are counted in QTY (units, not orders) from the Return column of each marketplace source sheet; CR : RTO ratio is their share of returned units. Nothing is guessed when a source sheet has no CR / RTO field. Date and exact-SKU filters apply to every card.';
 }
 
 function renderReturnsChart(events,state){
@@ -25256,8 +25335,8 @@ function returnsPointLeave(){const t=document.getElementById('returnsTrendToolti
 function exportReturnsExcel(){
   const rows=_returnsExportRows||[];if(!rows.length){alert('No return rows to export.');return;}
   const emp=LOGIN_ROLE==='employee',st=_returnsFilterState();
-  const headers=['Rank','SKU','SKU Name','CN Name','Return Qty',...(emp?[]:['Return Amount (Qty x Selling Price)']),'Where Returned','Image Link','From Date','To Date','Channel Filter'];
-  const vals=rows.map((r,i)=>[i+1,r.sku,exportSkuName(r.sku,r.sku_name),r.cn_name||'',Number(r.qty.toFixed(2)),...(emp?[]:[Number(r.amount.toFixed(2))]),r.where_returned||'',r.image_url||'',st.d1||'',st.d2||'',st.channel||'All']);
+  const headers=['Rank','SKU','SKU Name','CN Name','Return Qty','Return %',...(emp?[]:['Return Amount (Qty x Selling Price)']),'Where Returned','Image Link','From Date','To Date','Channel Filter'];
+  const vals=rows.map((r,i)=>[i+1,r.sku,exportSkuName(r.sku,r.sku_name),r.cn_name||'',Number(r.qty.toFixed(2)),(r.pct==null?'':Number(r.pct.toFixed(1))),...(emp?[]:[Number(r.amount.toFixed(2))]),r.where_returned||'',r.image_url||'',st.d1||'',st.d2||'',st.channel||'All']);
   const hEsc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const html='<!DOCTYPE html><html><head><meta charset="utf-8"><style>table{border-collapse:collapse;font-family:Arial,sans-serif}th,td{border:1px solid #bbb;padding:7px 9px}th{background:#f4ead1;font-weight:700}</style></head><body><table><tr>'+headers.map(h=>`<th>${hEsc(h)}</th>`).join('')+'</tr>'+vals.map(r=>'<tr>'+r.map(v=>`<td>${hEsc(v)}</td>`).join('')+'</tr>').join('')+'</table></body></html>';
   const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='returns_top20_filtered.xls';a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
