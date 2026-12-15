@@ -10100,7 +10100,7 @@ select.lg-in option{background:#fff;color:#1a1610}
     <div class="ops-head">
       <div>
         <div class="ops-title">Sales History</div>
-        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Channels are grouped: Customer / Designer / Custom orders and orders with no channel = Purchase; both Website channels = Website; both Marketplace channels = Marketplace; SOR = SOR; Store = Store. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold in the matching sales channel (Purchase = Purchase sales, Website = Website sales, and so on), from the SKU's first received date in this view up to today. New Ordering is not matched to any sales, so its Total Sold is 0. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
+        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Channels are grouped: Customer / Designer / Custom orders and orders with no channel = Purchase; both Website channels = Website; both Marketplace channels = Marketplace; SOR = SOR; Store = Store. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold from the SKU's first received date in this view up to today: with All Channels it is the SKU's sale in every sales channel; when channels are selected it is only the matching sales channel (Purchase = Purchase sales, Website = Website sales, and so on). New Ordering is not matched to any sales, so its Total Sold is 0. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
       </div>
       <div class="ops-actions">
         <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="resetSalesHistoryFilters()">Reset Filters</button>
@@ -18848,7 +18848,7 @@ function _shGroup(ch){
   if (/bulk/.test(t)) return 'Bulk';
   if (/exhibition/.test(t)) return 'Exhibition';
   if (/customer|designer|custom|purchase/.test(t)) return 'Purchase';
-  return raw;
+  return raw.toLowerCase().replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
 /* multi-select dropdowns (own helpers - Repeat Orders ones are left untouched) */
 function _shDd(id){ return document.getElementById(id); }
@@ -18948,7 +18948,8 @@ function _shBuild(){
     const it = _shItem(a.sku);
     let ind = 0, inc = 0;
     if (it && a.groups.size) {
-      const sp = cnxSoldSplit(it, {channels: Array.from(a.groups), businessChannel: true, d1: a.first}, {});
+      /* No channel selected = All Channels: sold from every sales channel. Channel(s) selected: sold only in the matching sales channel(s). */
+      const sp = cnxSoldSplit(it, {channels: chans.size ? Array.from(a.groups) : [], businessChannel: true, d1: a.first}, {});
       ind = Number(sp.individual.sold) || 0;
       inc = Number(sp.inCmb.sold) || 0;
     }
