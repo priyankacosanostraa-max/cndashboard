@@ -16167,6 +16167,9 @@ function _finderCardsHtml(list){
 function _finderAddRemarks(html, m){
   const txt = String((m && m.stone_remarks) || '').trim();
   const row = '<div class="row"><span>Stone Details/Remarks</span><span style="white-space:normal;word-break:break-word;text-align:right;max-width:62%">' + (txt ? escHtml(txt) : '—') + '</span></div>';
+  // current card layout: put the row right after the tag strip (card-meta); older layout: before the Plating row
+  const a = html.indexOf('<div class="card-meta">');
+  if (a >= 0) { const b = html.indexOf('</div>', a); if (b >= 0) return html.slice(0, b + 6) + row + html.slice(b + 6); }
   const marker = '<div class="row"><span>Plating</span>';
   const i = html.indexOf(marker);
   return i >= 0 ? html.slice(0, i) + row + html.slice(i) : html;
