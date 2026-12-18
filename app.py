@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.91 (LIVE INVENTORY: Inv Stock / WIP (and WH+WIP, channel WIP, Blocked Qty) now follow the All Product sheet in every tab - the sheet is re-read every ~15 s while the dashboard is open and the changed SKUs are patched into the loaded data (derived Total Inv / Reorder / Status too), no Sync / reload needed. SKU FINDER result cards: new row Stone Details/Remarks (All Product column J). Nothing else changed)
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
 # Cosa Nostraa — V25.90 (RETURNS tab: new "Return %" column in Top 20 Return SKUs (Return Qty / Total Qty = Final Qty + Return Qty, same date/channel/search filters), overall Return % in the summary line, and in Export Excel. Nothing else changed)
 # Cosa Nostraa — V25.89 (NEW TAB "Sales History": WIP Receive sheet rows from Jan 2026 (order no. + order channel) -> table SKU / Image / Received Qty / Total Sold (individual + in CMB, in the matching sales channel, from the SKU's first received date) / Balance Qty (received - sold) / Inv Stock. Filters: Received Month (multi-select), Channel (multi-select; Customer / Designer / Custom orders = Purchase, others match by name), SKU search. Export CSV. Nothing else changed)
@@ -5304,6 +5305,244 @@ def _refresh_data():
     CACHE["ts"]    = time.time()
     CACHE["debug"] = dbg
     return CACHE["data"]
+
+# ══════════════════════════════════════════════════════════════════════
+# V25.91 — LIVE INVENTORY SYNC
+# All Product sheet -> Inv Stock / WIP (+ WH+WIP, channel WIP, Blocked Qty) in EVERY tab.
+# The full data build still runs on its own schedule; this light job re-reads only the
+# All Product sheet (min gap _LIVE_INV_MIN_GAP seconds), patches the changed SKUs inside the
+# loaded dashboard data (CACHE["data"]) and publishes them to open browsers via /api/live-inventory.
+# ══════════════════════════════════════════════════════════════════════
+_LIVE_INV = {"ver": 1, "ts": 0.0, "cur": {}, "chg": {}, "err": ""}
+_LIVE_INV_GATE = threading.Lock()          # only one sheet download at a time
+_LIVE_INV_MIN_GAP = max(5, int(os.environ.get("LIVE_INV_MIN_GAP", "12") or 12))
+_LIVE_INV_RAW = ("inv_stock", "inv_stock_3p", "inv_wip", "wh_wip", "inv_wip_website",
+                 "inv_wip_designer", "inv_wip_customer", "inv_wip_customize", "inv_wip_sor", "blocked_qty")
+_LIVE_INV_OUT = _LIVE_INV_RAW + ("total_inv", "reorder_qty", "status", "alert_flags", "best_channel",
+                                 "best_channel_revenue", "best_marketplace", "best_marketplace_revenue",
+                                 "trend", "days_since_last_sale")
+
+
+def _live_inv_pick_columns(inv):
+    """Same column rules as the main data build (_refresh_data) for SKU / stock / WIP / blocked."""
+    cols = list(inv.columns)
+    C = {}
+    C["sku"] = (cols[1] if len(cols) > 1 else None) or find_col(cols, "SKU") or (cols[0] if cols else None)
+    stk_cands = [c for c in cols if "inv" in c.lower() and "stock" in c.lower()
+                 and "3p" not in c.lower() and "web" not in c.lower() and "myntr" not in c.lower()]
+    C["stk"] = stk_cands[0] if stk_cands else find_col(cols, "Inv. Stock", "stock")
+    stk_3p_cands = [c for c in cols if "inv" in c.lower() and "stock" in c.lower() and "3p" in c.lower()]
+    C["stk3p"] = stk_3p_cands[0] if stk_3p_cands else find_col(cols, "Inv. Stock _3P", "Inv Stock _3P", "stock 3p", "3p stock")
+    wip_exact = [c for c in cols if re.sub(r"[^a-z0-9]", "", c.lower()) == "invwip"]
+    if wip_exact:
+        C["wip"] = wip_exact[0]
+    else:
+        wip_cands = [c for c in cols if "wip" in c.lower()
+                     and "website" not in c.lower() and "designer" not in c.lower()
+                     and "customer" not in c.lower() and "customize" not in c.lower()
+                     and "customise" not in c.lower() and "sor" not in c.lower()]
+        C["wip"] = wip_cands[0] if wip_cands else find_col(cols, "Inv (WIP)", "wip")
+    C["wh_wip"] = find_col(cols, "WH+WIP", "WH + WIP", "WH WIP", "Warehouse+WIP", "Warehouse + WIP", "Warehouse WIP")
+    if C["wh_wip"] is None and len(cols) > 27:
+        C["wh_wip"] = cols[27]  # AB
+
+    def _wc(keywords):
+        for c in cols:
+            cl = c.lower()
+            if "wip" in cl and all(k in cl for k in keywords):
+                return c
+        return None
+    C["w_web"] = _wc(["website"]) or find_col(cols, "WIP (Website Repeat)", "wip website", "website wip")
+    C["w_des"] = _wc(["designer"]) or find_col(cols, "WIP (Designer)", "wip designer", "designer wip")
+    C["w_cus"] = _wc(["customer"]) or find_col(cols, "WIP (Customer)", "wip customer", "customer wip")
+    C["w_czm"] = (_wc(["customize"]) or _wc(["customise"])
+                  or find_col(cols, "WIP (Customize)", "WIP (Customise)", "wip customize", "wip customise", "customize wip"))
+    C["w_sor"] = _wc(["sor"]) or find_col(cols, "WIP (SOR)", "wip sor", "sor wip")
+    C["blk"] = (cols[20] if len(cols) > 20 else None) or find_col(cols, "Blocked Qty", "blocked qty", "blocked", "block qty")
+    return C
+
+
+def _live_inv_read(inv):
+    """All Product frame -> {SKU_UPPER: (stock, stock_3p, wip, wh_wip, wip_web, wip_des, wip_cus, wip_czm, wip_sor, blocked)}."""
+    inv.columns = [str(c).strip() for c in inv.columns]
+    C = _live_inv_pick_columns(inv)
+    out = {}
+    if not C.get("sku"):
+        return out
+    for r in _df_chunks(inv, 2500):
+        raw = clean(r.get(C["sku"], ""))
+        if not raw:
+            continue
+        key = raw.strip().upper()
+        if key in out:          # first row of a SKU wins - same as the main build
+            continue
+        stk = to_int(r.get(C["stk"], 0)) if C["stk"] else 0
+        stk3 = to_int(r.get(C["stk3p"], 0)) if C["stk3p"] else None
+        wip = to_int(r.get(C["wip"], 0)) if C["wip"] else 0
+        whw = to_int(r.get(C["wh_wip"], 0)) if C["wh_wip"] else (stk + wip)
+        out[key] = (
+            stk, stk3, wip, whw,
+            to_int(r.get(C["w_web"], 0)) if C["w_web"] else 0,
+            to_int(r.get(C["w_des"], 0)) if C["w_des"] else 0,
+            to_int(r.get(C["w_cus"], 0)) if C["w_cus"] else 0,
+            to_int(r.get(C["w_czm"], 0)) if C["w_czm"] else 0,
+            to_int(r.get(C["w_sor"], 0)) if C["w_sor"] else 0,
+            to_int(r.get(C["blk"], 0)) if C["blk"] else 0,
+        )
+    return out
+
+
+def _live_inv_item_tuple(it):
+    def _n(v):
+        return None if v is None else int(v or 0)
+    return tuple(_n(it.get(k)) if k == "inv_stock_3p" else int(it.get(k) or 0) for k in _LIVE_INV_RAW)
+
+
+def _live_inv_recalc(it, month_s, today):
+    """Derived fields that depend on stock / WIP - same formulas as the main build."""
+    stk = int(it.get("inv_stock") or 0)
+    wip = int(it.get("inv_wip") or 0)
+    it["total_inv"] = stk + wip
+    _avail = max(0.0, to_num(stk)) + max(0.0, to_num(wip))
+    it["reorder_qty"] = max(0, int(round(to_num(it.get("forecast_60d", 0)) - _avail)))
+    try:
+        it["status"] = classify_status(it, month_s)
+        _flags, _bc, _bcr, _ds, _bm, _bmr, _tr = _compute_alerts_and_channel(it, today)
+        it["alert_flags"] = _flags
+        it["best_channel"] = _si(_bc)
+        it["best_channel_revenue"] = round(_bcr, 0)
+        it["best_marketplace"] = _si(_bm)
+        it["best_marketplace_revenue"] = round(_bmr, 0)
+        it["trend"] = _tr or ""
+        it["days_since_last_sale"] = _ds if _ds is not None else -1
+    except Exception as _e:
+        print("live inventory: status recalc skipped:", str(_e)[:100])
+
+
+def _live_inv_seed(items):
+    """First call: remember what the loaded data currently shows (so browsers are only told about real changes)."""
+    cur = _LIVE_INV["cur"]
+    for it in items:
+        k = str(it.get("sku") or "").strip().upper()
+        if k and k not in cur:
+            cur[k] = _live_inv_item_tuple(it)
+
+
+def live_inventory_version():
+    d = CACHE.get("data")
+    if d and d[0] and not _LIVE_INV["cur"]:
+        try:
+            _live_inv_seed(d[0])
+        except Exception:
+            pass
+    return int(_LIVE_INV["ver"])
+
+
+def live_inventory_sync(force=False):
+    """Re-read the All Product sheet and patch Inv Stock / WIP into the loaded data. Returns True if anything changed."""
+    if not CACHE.get("data"):
+        return False
+    if not force and (time.time() - _LIVE_INV["ts"]) < _LIVE_INV_MIN_GAP:
+        return False
+    if not _LIVE_INV_GATE.acquire(blocking=False):
+        return False
+    changed = False
+    try:
+        if not force and (time.time() - _LIVE_INV["ts"]) < _LIVE_INV_MIN_GAP:
+            return False
+        _LIVE_INV["ts"] = time.time()
+        try:
+            newmap = _live_inv_read(_fetch_inventory_fresh())
+            _LIVE_INV["err"] = ""
+        except Exception as e:
+            _LIVE_INV["err"] = str(e)[:160]
+            print("live inventory fetch failed:", _LIVE_INV["err"])
+            return False
+        if not newmap:
+            return False
+        # Never wait behind a running full refresh - that build already reads the newest sheet.
+        if not _DATA_LOCK.acquire(blocking=False):
+            return False
+        try:
+            data = CACHE.get("data")
+            if not data or not data[0]:
+                return False
+            items = data[0]
+            _live_inv_seed(items)
+            now_i = now_ist()
+            month_s = now_i.strftime("%Y-%m")
+            cur, chg = _LIVE_INV["cur"], _LIVE_INV["chg"]
+            patched = {}
+            # 1) sheet -> loaded items
+            for it in items:
+                src = str(it.get("inventory_source_sku") or it.get("sku") or "").strip().upper()
+                row = newmap.get(src)
+                if row is None:
+                    continue
+                if _live_inv_item_tuple(it) == row:
+                    continue
+                for k, v in zip(_LIVE_INV_RAW, row):
+                    it[k] = v
+                _live_inv_recalc(it, month_s, now_i)
+            # 2) loaded items -> published changes (also catches values a full refresh brought in)
+            newver = int(_LIVE_INV["ver"]) + 1
+            for it in items:
+                k = str(it.get("sku") or "").strip().upper()
+                if not k:
+                    continue
+                fp = _live_inv_item_tuple(it)
+                if cur.get(k) != fp:
+                    cur[k] = fp
+                    chg[k] = newver
+                    patched[k] = it
+            if patched:
+                # copies of a child SKU inside every parent CMB's combo_details
+                for it in items:
+                    for ch in (it.get("combo_details") or []):
+                        ck = str((ch or {}).get("sku") or "").strip().upper()
+                        src_it = patched.get(ck)
+                        if src_it is None:
+                            continue
+                        s3 = src_it.get("inv_stock_3p")
+                        ch["inv_stock"] = int(src_it.get("inv_stock") or 0)
+                        ch["inv_stock_3p"] = int(s3) if s3 is not None else ch["inv_stock"]
+                        ch["inv_wip"] = int(src_it.get("inv_wip") or 0)
+                        ch["inv_wip_website"] = int(src_it.get("inv_wip_website") or 0)
+                        ch["inv_wip_sor"] = int(src_it.get("inv_wip_sor") or 0)
+                        ch["inv_wip_designer"] = int(src_it.get("inv_wip_designer") or 0)
+                        ch["inv_wip_customer"] = int(src_it.get("inv_wip_customer") or 0)
+                        ch["inv_wip_customize"] = int(src_it.get("inv_wip_customize") or 0)
+                        ch["blocked_qty"] = int(src_it.get("blocked_qty") or 0)
+                        ch["reorder_qty"] = src_it.get("reorder_qty", 0)
+                _LIVE_INV["ver"] = newver
+                with _RESP_LOCK:
+                    _RESP_CACHE.clear()      # next /api/data build carries the new numbers
+                changed = True
+        finally:
+            _DATA_LOCK.release()
+    except Exception as e:
+        print("live inventory sync error:", str(e)[:140])
+    finally:
+        _LIVE_INV_GATE.release()
+    return changed
+
+
+def _live_inv_changes_since(since, role="admin"):
+    """{SKU_UPPER: {field: value}} for SKUs changed after version `since` (employee: revenue fields zeroed like /api/data)."""
+    out = {}
+    d = CACHE.get("data")
+    if not d or not d[0] or since <= 0:
+        return out
+    chg = _LIVE_INV["chg"]
+    want = {k for k, v in chg.items() if v > since}
+    if not want:
+        return out
+    for it in d[0]:
+        k = str(it.get("sku") or "").strip().upper()
+        if k in want:
+            out[k] = {f: (0 if (role == "employee" and f in REV_ITEM_KEYS) else it.get(f)) for f in _LIVE_INV_OUT}
+    return out
+
 
 # ── Optional SKU Finder (DINOv2) ─────────────────────────────
 EMBED_MODE = "none"   # "local" (torch) | "hf" (Hugging Face API) | "none"
@@ -13844,6 +14083,7 @@ function loadData(force){
       }
 
       master = d.inventory || [];
+      _liveInvVer = parseInt(d.live_inv_ver) || 0; _liveInvIdx = null;
       _bizEventCache = null;
       _scOrderEventCache = null;
       _scWebsiteSessionIndex = null;
@@ -15921,7 +16161,15 @@ function handleRepeatUpload(inp){
 let _finderAll = [], _finderShown = 0;
 const FINDER_PAGE = 10;
 function _finderCardsHtml(list){
-  return (list || []).map(m => mkCard(m, m.total_net_revenue, m.confidence, false)).join('');
+  return (list || []).map(m => _finderAddRemarks(mkCard(m, m.total_net_revenue, m.confidence, false), m)).join('');
+}
+/* V25.91: SKU Finder result card also shows All Product column J (Stone Details/Remarks). */
+function _finderAddRemarks(html, m){
+  const txt = String((m && m.stone_remarks) || '').trim();
+  const row = '<div class="row"><span>Stone Details/Remarks</span><span style="white-space:normal;word-break:break-word;text-align:right;max-width:62%">' + (txt ? escHtml(txt) : '—') + '</span></div>';
+  const marker = '<div class="row"><span>Plating</span>';
+  const i = html.indexOf(marker);
+  return i >= 0 ? html.slice(0, i) + row + html.slice(i) : html;
 }
 function finderUpdateMoreBtn(){
   const wrap = document.getElementById('finderMoreWrap');
@@ -29030,6 +29278,83 @@ showTab = function(t){
   return r;
 };
 document.addEventListener('DOMContentLoaded', () => { try { cnxMenuSyncGroups(true); } catch(e) {} });
+/* ===== V25.91: LIVE INVENTORY (All Product sheet -> Inv Stock / WIP in every tab) ===== */
+let _liveInvVer = 0, _liveInvIdx = null, _liveInvIdxFor = null, _liveInvBusy = false, _liveInvPending = false;
+const LIVE_INV_POLL_MS = 20000;
+function _liveInvBuildIdx(){
+  const idx = {};
+  (master || []).forEach(it => {
+    const k = String((it && it.sku) || '').trim().toUpperCase();
+    if (k) (idx[k] = idx[k] || []).push({t:'item', o:it});
+    ((it && it.combo_details) || []).forEach(ch => {
+      const ck = String((ch && ch.sku) || '').trim().toUpperCase();
+      if (ck) (idx[ck] = idx[ck] || []).push({t:'child', o:ch});
+    });
+  });
+  _liveInvIdx = idx; _liveInvIdxFor = master;
+}
+function _liveInvApply(items){
+  if (!_liveInvIdx || _liveInvIdxFor !== master) _liveInvBuildIdx();
+  let n = 0;
+  Object.keys(items || {}).forEach(k => {
+    const rec = items[k], refs = _liveInvIdx[k];
+    if (!refs) return;
+    refs.forEach(ref => {
+      const o = ref.o;
+      if (ref.t === 'item') {
+        Object.keys(rec).forEach(f => { o[f] = rec[f]; });
+      } else {
+        o.inv_stock = rec.inv_stock;
+        o.inv_stock_3p = (rec.inv_stock_3p == null) ? rec.inv_stock : rec.inv_stock_3p;
+        o.inv_wip = rec.inv_wip;
+        o.inv_wip_website = rec.inv_wip_website; o.inv_wip_sor = rec.inv_wip_sor;
+        o.inv_wip_designer = rec.inv_wip_designer; o.inv_wip_customer = rec.inv_wip_customer;
+        o.inv_wip_customize = rec.inv_wip_customize; o.blocked_qty = rec.blocked_qty;
+        o.reorder_qty = rec.reorder_qty;
+      }
+    });
+    n++;
+  });
+  // SKU Finder results are a separate snapshot returned by /search - keep them live too
+  try {
+    (_finderAll || []).forEach(m => {
+      const rec = items[String((m && m.sku) || '').trim().toUpperCase()];
+      if (rec) Object.keys(rec).forEach(f => { m[f] = rec[f]; });
+    });
+  } catch(e) {}
+  return n;
+}
+function _liveInvRerender(){
+  const ae = document.activeElement;
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) { _liveInvPending = true; return; }   // never interrupt typing
+  _liveInvPending = false;
+  const t = currentTab || 'home';
+  try {
+    if (t === 'finder') { if (_finderAll && _finderAll.length) finderRenderResults(); return; }
+    if (t === 'skudetails') { if (typeof currentSdSku !== 'undefined' && currentSdSku) renderSkuDetails(currentSdSku); return; }
+    if (t === 'wipreceive') { loadWipReceive(false); return; }
+    showTab(t);
+  } catch(e) { console.error('live inventory re-render', e); }
+}
+async function _liveInvPoll(){
+  if (_liveInvBusy || !_loggedIn || document.hidden) return;
+  if (!master || !master.length || !_liveInvVer) return;
+  _liveInvBusy = true;
+  try {
+    const r = await fetch('/api/live-inventory?since=' + _liveInvVer, {cache:'no-store', headers:{'ngrok-skip-browser-warning':'true'}});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d || d.warming || !d.ver) return;
+    const had = _liveInvApply(d.items || {});
+    _liveInvVer = d.ver;
+    if (had > 0 || _liveInvPending) _liveInvRerender();
+  } catch(e) { /* offline / server busy - try again next tick */ }
+  finally { _liveInvBusy = false; }
+}
+setInterval(_liveInvPoll, LIVE_INV_POLL_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_liveInvPoll, 800); });
+document.addEventListener('focusout', () => { if (_liveInvPending) setTimeout(() => { if (_liveInvPending) _liveInvRerender(); }, 400); });
+
 </script>
 
 </body></html>"""
@@ -29536,6 +29861,7 @@ def _build_role_gz(role, force=False):
         "marketplace_returns_payment_summary": CACHE.get(
             "marketplace_returns_payment_summary", {}
         ),
+        "live_inv_ver": live_inventory_version(),
     }
     with _RESP_LOCK:                      # do builders ek saath na chalein (RAM spike)
         gz = _RESP_CACHE.get(key)
@@ -29568,7 +29894,7 @@ def api_data():
 
     _data_encoding = "gz" if "gzip" in (request.headers.get("Accept-Encoding") or "").lower() else "id"
     etag = hashlib.sha1(
-        f"{role}|{CACHE.get('ts', 0):.6f}|{_data_encoding}".encode("utf-8")
+        f"{role}|{CACHE.get('ts', 0):.6f}|{_data_encoding}|{_LIVE_INV['ver']}".encode("utf-8")
     ).hexdigest()
     if not force and request.if_none_match and request.if_none_match.contains(etag):
         resp = app.response_class(status=304)
@@ -29592,6 +29918,27 @@ def api_data():
             f"private, max-age={DATA_HTTP_CACHE_SECONDS}, stale-while-revalidate=300"
         )
     resp.headers["Vary"] = "Accept-Encoding, Cookie"
+    return resp
+
+@app.route("/api/live-inventory")
+def api_live_inventory():
+    """V25.91: tiny poll endpoint - returns only the SKUs whose Inv Stock / WIP changed since the browser's version."""
+    role = session.get("role")
+    if role not in ("admin", "employee"):
+        return jsonify({"error": "auth required"}), 401
+    if CACHE.get("data") is None:
+        return jsonify({"ver": 0, "items": {}, "warming": True})
+    try:
+        since = int(request.args.get("since", "0") or 0)
+    except Exception:
+        since = 0
+    try:
+        live_inventory_version()
+        live_inventory_sync()
+    except Exception as e:
+        print("live inventory endpoint error:", str(e)[:120])
+    resp = jsonify({"ver": int(_LIVE_INV["ver"]), "items": _live_inv_changes_since(since, role), "err": _LIVE_INV.get("err", "")})
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 @app.route("/api/warmup-status")
