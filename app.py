@@ -1,3 +1,6 @@
+# Cosa Nostraa — V25.95 (SALES HISTORY: order-date filter of V25.94 removed - an order placed in 2025 but received from 1-Jan-2026 is counted; only the receiving date (from 1-Jan-2026) decides. Sales still counted from 1-Jan-2026 onward. Nothing else changed)
+# Cosa Nostraa — V25.94 (SALES HISTORY: only orders placed from 1-Jan-2026 (PPC-WIP order date; order with no date kept only if its number is not below the first 2026 order); received qty, order no. and sales all start from 1-Jan-2026, nothing older. Nothing else changed)
+# Cosa Nostraa — V25.93 (SALES HISTORY: WIP-received rows with no channel (order not found in PPC-WIP / blank channel) were counted as Purchase - now a separate "No Channel" group, matched to no sales, with the order numbers shown in the Received Qty hover. Nothing else changed)
 # Cosa Nostraa — V25.92 (M/S GANPATI TEXTILES moved from Other ECom to SOR everywhere: customer-name channel keys, SOR sub-channel / SOR filters, Target_26-27 SOR row (target 0, actual counted), SKU Details SOR filter. SALES HISTORY tab: WIP rows whose Type / Channel text says SOR (e.g. "SOR- PSL") were counted as Purchase (B2B) because only the Channel column was read - now grouped as SOR like the WIP Receive tab. Nothing else changed)
 # Cosa Nostraa — V25.91 (LIVE INVENTORY: Inv Stock / WIP (and WH+WIP, channel WIP, Blocked Qty) now follow the All Product sheet in every tab - the sheet is re-read every ~15 s while the dashboard is open and the changed SKUs are patched into the loaded data (derived Total Inv / Reorder / Status too), no Sync / reload needed. SKU FINDER result cards: new row Stone Details/Remarks (All Product column J). Nothing else changed)
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
@@ -10405,7 +10408,7 @@ select.lg-in option{background:#fff;color:#1a1610}
     <div class="ops-head">
       <div>
         <div class="ops-title">Sales History</div>
-        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Channels are grouped: Customer / Designer / Custom orders and orders with no channel = Purchase; both Website channels = Website; both Marketplace channels = Marketplace; SOR = SOR; Store = Store. Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold from the SKU's first received date in this view up to today: with All Channels it is the SKU's sale in every sales channel; when channels are selected it is only the matching sales channel (Purchase = Purchase sales, Website = Website sales, and so on). New Ordering is not matched to any sales, so its Total Sold is 0. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
+        <div class="ops-sub">SKUs received from production (WIP Receive sheet) from Jan 2026, taken against their order no. and order channel. Channels are grouped: Customer / Designer / Custom orders = Purchase; orders with no channel (order not found in the PPC-WIP sheet, or channel blank there) = No Channel and are matched to no sales; both Website channels = Website; both Marketplace channels = Marketplace; SOR = SOR; Store = Store. Only receipts dated from 1-Jan-2026 are taken (the order itself may be from 2025). Received Qty = quantity received in the selected months and channels. Total Sold = Individual Sold + In CMB Sold from the SKU's first received date in this view up to today: with All Channels it is the SKU's sale in every sales channel; when channels are selected it is only the matching sales channel (Purchase = Purchase sales, Website = Website sales, and so on). New Ordering is not matched to any sales, so its Total Sold is 0. Balance Qty = Received Qty - Total Sold. Inv Stock is the SKU's current stock.</div>
       </div>
       <div class="ops-actions">
         <button class="go-btn" style="width:auto;padding:10px 14px;letter-spacing:2px;background:#f3f6fb;color:#111" onclick="resetSalesHistoryFilters()">Reset Filters</button>
@@ -19150,13 +19153,13 @@ function _shKey(v){ return String(v == null ? '' : v).trim().toUpperCase(); }
 function _shNum(v){ return Math.round(Number(v) || 0).toLocaleString('en-IN'); }
 function _shFmtDate(iso){ const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (m[3] + '-' + _SH_MON[Number(m[2]) - 1] + '-' + m[1]) : (iso || ''); }
 /* WIP order channel -> ONE group (used for the Channel filter and for matching sales).
-   Customer / Designer / Custom order and a blank channel = Purchase. Both Website channels = Website. Both Marketplace channels = Marketplace.
+   Customer / Designer / Custom order = Purchase. A blank channel (order not found in PPC-WIP) = No Channel (V25.93: was wrongly Purchase) and is matched to NO sales. Both Website channels = Website. Both Marketplace channels = Marketplace.
    New Ordering (and any other unknown channel) keeps its own name and is matched to NO sales (Total Sold = 0). */
 const _SH_SALES_OF_GROUP = {'Purchase': 'B2B', 'Website': 'D2C', 'Marketplace': 'Ecom', 'SOR': 'SOR', 'Store': 'Store', 'Bulk': 'Bulk', 'Exhibition': 'Exhibition'};
 function _shGroup(ch){
   const raw = String(ch || '').replace(/\s+/g, ' ').trim();
   const t = raw.toLowerCase();
-  if (!t) return 'Purchase';
+  if (!t) return 'No Channel';
   if (/new\s*order/.test(t)) return 'New Ordering';
   if (/marketplace|e-?com|amazon|myntra|nykaa|flipkart|ajio|tata|blinkit|instamart/.test(t)) return 'Marketplace';
   if (/website|d2c/.test(t)) return 'Website';
@@ -19222,6 +19225,7 @@ document.addEventListener('click', function(ev){
   const t = ev.target;
   if (!t || !t.closest || !t.closest('#vSalesHistory .sh-dd')) shDdCloseAll('');
 });
+/* V25.95: an order may be from 2025 - what counts is the RECEIVING date (from 1-Jan-2026). No order-date filter. */
 function _shUsableRow(r){ return r && !r.norecv && r.date && r.date >= SH_START && (Number(r.qty) || 0) !== 0; }
 function _shFillOptions(){
   const months = new Set(), groups = new Set();
@@ -19238,7 +19242,7 @@ function _shFillOptions(){
     shDdLabel(id);
   };
   fill('shMonthDD', Array.from(months).sort().map(m => [m, _SH_MON[Number(m.slice(5, 7)) - 1] + '-' + m.slice(0, 4)]));
-  const order = ['Purchase', 'Website', 'Marketplace', 'SOR', 'Store', 'Bulk', 'Exhibition', 'New Ordering'];
+  const order = ['Purchase', 'Website', 'Marketplace', 'SOR', 'Store', 'Bulk', 'Exhibition', 'New Ordering', 'No Channel'];
   const gl = Array.from(groups).sort((x, y) => {
     const ix = order.indexOf(x), iy = order.indexOf(y);
     return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy) || x.localeCompare(y);
@@ -19261,11 +19265,12 @@ function _shBuild(){
     if (chans.size && !chans.has(grp)) return;
     const k = _shKey(r.sku); if (!k) return;
     let a = agg.get(k);
-    if (!a) { a = {sku: k, recv: 0, first: r.date, byCh: new Map(), groups: new Set()}; agg.set(k, a); }
+    if (!a) { a = {sku: k, recv: 0, first: r.date, byCh: new Map(), groups: new Set(), noOrd: new Set()}; agg.set(k, a); }
     const q = Number(r.qty) || 0;
     a.recv += q;
     if (r.date < a.first) a.first = r.date;
     a.byCh.set(grp, (a.byCh.get(grp) || 0) + q);
+    if (grp === 'No Channel' && r.order) a.noOrd.add(String(r.order));
     const sg = _SH_SALES_OF_GROUP[grp];
     if (sg) a.groups.add(sg);
   });
@@ -19275,12 +19280,12 @@ function _shBuild(){
     let ind = 0, inc = 0;
     if (it && a.groups.size) {
       /* No channel selected = All Channels: sold from every sales channel. Channel(s) selected: sold only in the matching sales channel(s). */
-      const sp = cnxSoldSplit(it, {channels: chans.size ? Array.from(a.groups) : [], businessChannel: true, d1: a.first}, {});
+      const sp = cnxSoldSplit(it, {channels: chans.size ? Array.from(a.groups) : [], businessChannel: true, d1: (a.first > SH_START ? a.first : SH_START)}, {});
       ind = Number(sp.individual.sold) || 0;
       inc = Number(sp.inCmb.sold) || 0;
     }
     const img = it && it.image_url ? String(it.image_url).trim() : '';
-    const chText = Array.from(a.byCh.entries()).sort((x, y) => (y[1] - x[1]) || x[0].localeCompare(y[0])).map(e => e[0] + ': ' + _shNum(e[1]));
+    const chText = Array.from(a.byCh.entries()).sort((x, y) => (y[1] - x[1]) || x[0].localeCompare(y[0])).map(e => e[0] + ': ' + _shNum(e[1]) + ((e[0] === 'No Channel' && a.noOrd.size) ? ' (Order ' + Array.from(a.noOrd).join(', ') + ')' : ''));
     rows.push({sku: a.sku, name: it ? String(it.sku_name || '') : '', img: (img && img.toLowerCase() !== 'nan') ? img : '',
       recv: a.recv, ind: ind, inc: inc, sold: ind + inc, bal: a.recv - (ind + inc),
       stock: it ? (Number(it.inv_stock) || 0) : 0, first: a.first, chText: chText});
