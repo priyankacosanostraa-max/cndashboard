@@ -1,3 +1,4 @@
+# Cosa Nostraa — V25.92 (M/S GANPATI TEXTILES moved from Other ECom to SOR everywhere: customer-name channel keys, SOR sub-channel / SOR filters, Target_26-27 SOR row (target 0, actual counted), SKU Details SOR filter. SALES HISTORY tab: WIP rows whose Type / Channel text says SOR (e.g. "SOR- PSL") were counted as Purchase (B2B) because only the Channel column was read - now grouped as SOR like the WIP Receive tab. Nothing else changed)
 # Cosa Nostraa — V25.91 (LIVE INVENTORY: Inv Stock / WIP (and WH+WIP, channel WIP, Blocked Qty) now follow the All Product sheet in every tab - the sheet is re-read every ~15 s while the dashboard is open and the changed SKUs are patched into the loaded data (derived Total Inv / Reorder / Status too), no Sync / reload needed. SKU FINDER result cards: new row Stone Details/Remarks (All Product column J). Nothing else changed)
 # Cosa Nostraa — V25.88 (FOOTER: "Developed by Team Cosa Nostraa" changed to "Developed by Mayuresh Ahuja" (name bold). Nothing else changed)
 # Cosa Nostraa — V25.90 (RETURNS tab: new "Return %" column in Top 20 Return SKUs (Return Qty / Total Qty = Final Qty + Return Qty, same date/channel/search filters), overall Return % in the summary line, and in Export Excel. Nothing else changed)
@@ -1576,6 +1577,7 @@ _SOR_CHANNEL_KEYS = (
     ("SV Fashions", ("svfashion",)),
     ("Join Commerce", ("joincommerce",)),   # Join Commerce Pvt. Ltd. = SOR (pehle ECom me tha)
     ("Taj Trade and Transport", ("tajtrade",)),   # Type SOR -> SOR; Type Purchase -> Purchase (B2B) (_PURCHASE_VENDOR_KEYS + Type check)
+    ("Ganpati Textiles", ("ganpatitextiles", "ganpatitextile")),   # V25.92: M/S GANPATI TEXTILES = SOR (was Other ECom)
 )
 # V24.44: Taj Trade and Transport ab SOR nahi — Purchase (B2B) vendor hai. Customer Name se pehchan,
 # sheet Type kuch bhi ho (Website/Online/Store consumer sales ko chhod ke) Type = Purchase maana jaata hai.
@@ -12734,7 +12736,7 @@ const _SD_SOR_MARKETPLACES = [
 // SKU Details ECom / SOR filter options (names as in the updated Target_26-27 plan).
 const _SD_ECOM_OPTIONS = ['Myntra','Nykaa','Amazon','Flipkart','Ajio','Tata','Qcom','Other ECom'];
 function saleModeText(e){ return String((e && e.sale_mode) || '').trim(); }
-const _SD_SOR_OPTIONS  = ['PSL Retail','Aza Fashions','Aditya Birla Fashion','Mirraw','N M Fashion Designs','Mohanlal Sons','Kalki Fashion','Parkash Sons','Madhuram Apparels','SV Fashions','Join Commerce','Taj Trade and Transport'];
+const _SD_SOR_OPTIONS  = ['PSL Retail','Aza Fashions','Aditya Birla Fashion','Mirraw','N M Fashion Designs','Mohanlal Sons','Kalki Fashion','Parkash Sons','Madhuram Apparels','SV Fashions','Join Commerce','Taj Trade and Transport','Ganpati Textiles'];
 function _sdSorMarketplace(entry){
   const typ = String(entry?.type || '').trim().toLowerCase();
   const channel = String(entry?.channel || '').trim().toLowerCase();
@@ -19165,6 +19167,15 @@ function _shGroup(ch){
   if (/customer|designer|custom|purchase/.test(t)) return 'Purchase';
   return raw.toLowerCase().replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
+/* V25.92: WIP rows whose Type / Channel text says SOR (e.g. "SOR- PSL", "SOR - Ganpati Textiles") are SOR - same rule as the WIP Receive tab Channel = SOR filter.
+   Before, only the Channel column was read, so such rows (blank / Customer Order channel) were wrongly counted as Purchase (B2B). */
+const _SH_SOR_RE = /(^|[^a-z])s\.?o\.?r([^a-z]|$)|\bsis\b|ganpati\s*textile/;
+function _shGroupOfRow(r){
+  const g = _shGroup(r && r.channel);
+  if (g === 'SOR' || g === 'New Ordering') return g;
+  const texts = [r && r.channel, r && r.type].concat(Array.isArray(r && r.types_all) ? r.types_all : [], Array.isArray(r && r.channels_all) ? r.channels_all : []);
+  return texts.some(t => _SH_SOR_RE.test(String(t || '').toLowerCase())) ? 'SOR' : g;
+}
 /* multi-select dropdowns (own helpers - Repeat Orders ones are left untouched) */
 function _shDd(id){ return document.getElementById(id); }
 function shDdChecked(id){ const dd = _shDd(id); return dd ? Array.from(dd.querySelectorAll('.cs-dd-list input:checked')).map(c => c.value) : []; }
@@ -19217,7 +19228,7 @@ function _shFillOptions(){
   _shRows.forEach(r => {
     if (!_shUsableRow(r)) return;
     months.add(String(r.date).slice(0, 7));
-    groups.add(_shGroup(r.channel));
+    groups.add(_shGroupOfRow(r));
   });
   const fill = (id, items) => {
     const dd = _shDd(id); if (!dd) return;
@@ -19246,7 +19257,7 @@ function _shBuild(){
   _shRows.forEach(r => {
     if (!_shUsableRow(r)) return;
     if (months.size && !months.has(String(r.date).slice(0, 7))) return;
-    const grp = _shGroup(r.channel);
+    const grp = _shGroupOfRow(r);
     if (chans.size && !chans.has(grp)) return;
     const k = _shKey(r.sku); if (!k) return;
     let a = agg.get(k);
@@ -36196,6 +36207,7 @@ _TARGET_26_27 = (
     ('SOR', 'Taj Trade and Transport', (0, 0, 0, 0, 0, 0)),
     # Naye target sheet me nahi hai, par SOR vendor hai — actual SOR me hi count ho (target 0)
     ('SOR', 'Mohanlal Sons', (0, 0, 0, 0, 0, 0)),
+    ('SOR', 'Ganpati Textiles', (0, 0, 0, 0, 0, 0)),   # V25.92: M/S GANPATI TEXTILES - SOR, no target, actual counted here
 )
 
 _T26_LABEL_WEBSITE = "Website (DTC)"
